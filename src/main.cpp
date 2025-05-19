@@ -310,44 +310,89 @@ void setup() {
     leftMotor.attach(LEFT_MOTOR_PIN);
     rightMotor.attach(RIGHT_MOTOR_PIN);
 
-    // It's crucial to send a STOP signal to ESCs at startup.
-    // Some ESCs require this for arming or to prevent accidental movement.
-    // You might need a specific arming sequence (e.g., throttle high then low)
-    // depending on your ESCs. For now, just sending stop.
-    Serial.println("Setting initial ESC pulse to STOP.");
-    leftMotor.writeMicroseconds(ESC_PULSE_STOP_US);
-    rightMotor.writeMicroseconds(ESC_PULSE_STOP_US);
-    delay(1000); // Give ESCs time to initialize/arm
+    // ESC Calibration Sequence based on requirements
+    Serial.println("Starting ESC calibration sequence...");
+    Serial.println("Step 1: Sending MAX pulse (e.g., full throttle signal).");
+    leftMotor.writeMicroseconds(ESC_PULSE_FORWARD_HIGH_US); // Max throttle pulse
+    rightMotor.writeMicroseconds(ESC_PULSE_FORWARD_HIGH_US);
+    delay(3000); // Hold max pulse for a few seconds (adjust as per ESC manual)
 
-    // Connect to Wi-Fi
+    Serial.println("Step 2: Sending MIN (STOP) pulse (e.g., neutral/stop signal).");
+    leftMotor.writeMicroseconds(ESC_PULSE_STOP_US); // Min/neutral throttle pulse
+    rightMotor.writeMicroseconds(ESC_PULSE_STOP_US);
+    delay(3000); // Hold min pulse for a few seconds (adjust as per ESC manual)
+    Serial.println("ESC calibration sequence complete. Motors should be armed and stopped.");
+    delay(1000); // Give ESCs time to settle after calibration
+
+    // Connect to Wi-Fi with retry logic
     Serial.print("Configuring static IP address: ");
     Serial.println(local_IP);
-    WiFi.config(local_IP, gateway, subnet); // Call config directly
-    // Serial.println("STA Failed to configure"); // This check is removed as config returns void
-    // ここでエラー処理を行うか、DHCPフォールバックを検討できます
+    WiFi.config(local_IP, gateway, subnet); // Configure static IP. This function returns void.
+    // Serial.println("STA Failed to configure"); // This check is removed as WiFi.config for Pico core returns void.
+                                              // If config fails, WiFi.begin() will likely fail, which is handled by retry logic.
 
     Serial.print("Connecting to WiFi: ");
     Serial.println(WIFI_SSID);
     WiFi.setHostname(hostname.c_str()); // Set hostname
     WiFi.mode(WIFI_STA); // Set WiFi to station mode
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD); 
-    
-    while (WiFi.status() != WL_CONNECTED) {
+
+    bool connected = false;
+    int connect_timeout_ms = 15000; // 15 seconds timeout for each attempt
+
+    // First attempt
+    Serial.println("Attempt 1: Connecting to WiFi...");
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    unsigned long start_time = millis();
+    while (WiFi.status() != WL_CONNECTED && (millis() - start_time) < connect_timeout_ms) {
         delay(500);
         Serial.print(".");
     }
-    Serial.println("");
-    Serial.println("WiFi connected!");
-    Serial.print("IP Address: ");
-    Serial.println(WiFi.localIP());
+    Serial.println();
 
-    // Setup WebServer routes
-    server.on("/", HTTP_GET, handleRoot);
-    server.on("/control", HTTP_POST, handleControl);
+    if (WiFi.status() == WL_CONNECTED) {
+        connected = true;
+    } else {
+        Serial.println("Attempt 1 failed. Retrying (Attempt 2)...");
+        WiFi.disconnect(true); // Disconnect WiFi
+        delay(1000); // Wait a bit before retrying
+        
+        // Second attempt
+        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+        start_time = millis();
+        Serial.println("Attempt 2: Connecting to WiFi...");
+        while (WiFi.status() != WL_CONNECTED && (millis() - start_time) < connect_timeout_ms) {
+            delay(500);
+            Serial.print(".");
+        }
+        Serial.println();
+        if (WiFi.status() == WL_CONNECTED) {
+            connected = true;
+        }
+    }
 
-    // Start server
-    server.begin();
-    Serial.println("HTTP server started");
+    if (connected) {
+        Serial.println("");
+        Serial.println("WiFi connected!");
+        Serial.print("IP Address: ");
+        Serial.println(WiFi.localIP());
+
+        // Setup WebServer routes
+        server.on("/", HTTP_GET, handleRoot);
+        server.on("/control", HTTP_POST, handleControl);
+
+        // Start server
+        server.begin();
+        Serial.println("HTTP server started");
+    } else {
+        Serial.println("");
+        Serial.println("WiFi connection failed after 2 attempts. System halted.");
+        Serial.println("Please check SSID/Password, network availability, and antenna connection.");
+        // Enter a permanent loop to indicate failure, optionally blink an LED
+        while (true) {
+            // You could add LED blinking here to indicate the error state
+            delay(1000);
+        }
+    }
 }
 
 void loop() {
