@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Pico W Web Server</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            /* margin-top: 10px; */ /* Removed margin-top */
+            background-color: #f0f0f0;
+            padding: 10px; /* Added padding */
+            box-sizing: border-box; /* Ensures padding doesn't add to total width/height */
+            min-height: 100vh; /* Try to make body at least viewport height */
+            justify-content: space-around; /* Distribute space if content is short */
+        }
+        .action-buttons {
+            margin-top: 15px; /* Reduced margin */
+            margin-bottom: 20px; /* Reduced margin */
+            display: flex;
+            gap: 10px; /* Reduced gap */
+            flex-wrap: wrap; /* Allow buttons to wrap on very small screens */
+            justify-content: center;
+        }
+        .action-button {
+            background-color: #007BFF;
+            border: none;
+            color: white;
+            padding: 12px 24px; /* Reduced padding */
+            text-align: center;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 16px; /* Reduced font size */
+            cursor: pointer;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1); /* Slightly reduced shadow */
+            transition: background-color 0.3s ease;
+        }
+        .action-button:hover {
+            background-color: #0056b3;
+        }
+        .stop-button {
+            background-color: #F44336; /* Red for stop */
+        }
+        .stop-button:hover {
+            background-color: #c33025;
+        }
+
+        /* Joystick styles */
+        .controls { 
+            display: flex; 
+            justify-content: center;
+            align-items: center;
+            margin-top: 10px; /* Reduced margin */
+        }
+        #joystick-base {
+            width: 180px; /* Reduced size from 300px */
+            height: 180px; /* Reduced size from 300px */
+            background-color: #cccccc; 
+            border-radius: 50%;
+            position: relative;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5), 0 5px 10px rgba(0,0,0,0.2);
+            cursor: pointer; /* Indicate it's clickable */
+        }
+        #joystick-handle {
+            width: 70px;  /* Reduced size from 120px (approx 0.6x) */
+            height: 70px; /* Reduced size from 120px */
+            background-color: #555555; 
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 3px 5px rgba(0,0,0,0.3);
+            pointer-events: none; /* Handle itself should not capture clicks meant for the base */
+        }
+        /* Removed old .button, #up, #left, #right, #down styles */
+    </style>
+</head>
+<body>
+    <!-- <h1>Pico W Robot Control</h1> --> <!-- Removed h1 tag -->
+    <!-- <p>Control your robot using the buttons and joystick below.</p> --> <!-- Removed p tag -->
+
+    <div class="action-buttons">
+        <button class="action-button" id="start">Start</button>
+        <button class="action-button stop-button" id="stop">Stop</button>
+    </div>
+
+    <div class="controls">
+        <div id="joystick-base">
+            <div id="joystick-handle"></div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('start').addEventListener('click', () => {
+            console.log('Start button clicked');
+            // Add command to send to Pico W
+        });
+
+        document.getElementById('stop').addEventListener('click', () => {
+            console.log('Stop button clicked');
+            // Add command to send to Pico W
+        });
+
+        const joystickBase = document.getElementById('joystick-base');
+
+        const joystickHandle = document.getElementById('joystick-handle');
+        let isDragging = false;
+        let lastDirection = '';
+
+        function handleJoystickMove(event) {
+            if (!isDragging) return;
+
+            event.preventDefault(); // Prevent page scrolling on touch devices
+
+            const rect = joystickBase.getBoundingClientRect();
+            let clientX, clientY;
+
+            if (event.type.startsWith('touch')) {
+                clientX = event.touches[0].clientX;
+                clientY = event.touches[0].clientY;
+            } else {
+                clientX = event.clientX;
+                clientY = event.clientY;
+            }
+
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+
+            const centerX = rect.width / 2;
+            const centerY = rect.height / 2;
+
+            let deltaX = x - centerX;
+            let deltaY = y - centerY;
+
+            const baseRadius = joystickBase.offsetWidth / 2;
+            const handleRadius = joystickHandle.offsetWidth / 2;
+            const maxDisplacement = baseRadius - handleRadius;
+
+            let currentDistance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+            let constrainedX = deltaX;
+            let constrainedY = deltaY;
+
+            if (currentDistance > maxDisplacement) {
+                const scale = maxDisplacement / currentDistance;
+                constrainedX = deltaX * scale;
+                constrainedY = deltaY * scale;
+            }
+
+            joystickHandle.style.left = (centerX + constrainedX) + 'px';
+            joystickHandle.style.top = (centerY + constrainedY) + 'px';
+
+            const angle = Math.atan2(deltaY, deltaX) * 180 / Math.PI;
+            let direction = '';
+
+            if (angle > -45 && angle <= 45) {
+                direction = 'Right';
+            } else if (angle > 45 && angle <= 135) {
+                direction = 'Down';
+            } else if (angle > 135 || angle <= -135) {
+                direction = 'Left';
+            } else if (angle > -135 && angle <= -45) {
+                direction = 'Up';
+            }
+            
+            if (direction !== lastDirection) {
+                console.log(`Joystick: Direction ${direction} (X: ${constrainedX.toFixed(2)}, Y: ${constrainedY.toFixed(2)})`);
+                lastDirection = direction;
+                // Add command to send to Pico W based on direction
+            }
+        }
+
+        function stopJoystickDrag() {
+            if (!isDragging) return;
+            isDragging = false;
+            joystickHandle.style.left = '50%';
+            joystickHandle.style.top = '50%';
+            console.log('Joystick released, centered.');
+            lastDirection = ''; // Reset last direction
+            // Optionally send a "stop" or "center" command to Pico W
+        }
+
+        joystickBase.addEventListener('mousedown', (event) => {
+            isDragging = true;
+            handleJoystickMove(event); // Initial move to click position
+        });
+        document.addEventListener('mousemove', handleJoystickMove);
+        document.addEventListener('mouseup', stopJoystickDrag);
+
+        joystickBase.addEventListener('touchstart', (event) => {
+            isDragging = true;
+            handleJoystickMove(event); // Initial move to touch position
+        }, { passive: false }); // passive: false to allow preventDefault
+        document.addEventListener('touchmove', handleJoystickMove, { passive: false });
+        document.addEventListener('touchend', stopJoystickDrag);
+        document.addEventListener('touchcancel', stopJoystickDrag); // Handle unexpected touch interruptions
+
+    </script>
+</body>
+</html>
