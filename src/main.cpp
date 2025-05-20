@@ -322,6 +322,7 @@ void setup() {
     leftMotor.writeMicroseconds(ESC_PULSE_STOP_US); // Min/neutral throttle pulse
     rightMotor.writeMicroseconds(ESC_PULSE_STOP_US);
     delay(3000); // Hold min pulse for a few seconds (adjust as per ESC manual)
+    delay(3000); // Added delay as per user request
     Serial.println("ESC calibration sequence complete. Motors should be armed and stopped.");
     delay(1000); // Give ESCs time to settle after calibration
 
