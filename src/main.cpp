@@ -4,16 +4,10 @@
 #include <WebServer.h>   // Using standard WebServer library for Pico
 #include <Servo.h>       // For ESC control
 
-// Wi-Fi credentials
-const char *WIFI_SSID = "OIT-AirLAN.1x"; // Wi-FiのSSIDに置き換えてください
-const char *WIFI_PASSWORD = "Koba588416"; // Wi-Fiのパスワードに置き換えてください
-String hostname = "e1423047";
-// Static IP Address settings
-
-//http://192.168.1.184/
-IPAddress local_IP(192, 168, 1, 184); // 例: Pico Wに設定したいIPアドレス
-IPAddress gateway(192, 168, 1, 1);    // 例: ルーターのIPアドレス
-IPAddress subnet(255, 255, 255, 0);  // 例: サブネットマスク
+// Wi-Fi credentials for Access Point Mode
+const char *AP_SSID = "PBL_server";
+const char *AP_PASSWORD = "PBL_pass";
+// String hostname = "e1423047"; // Hostname is not typically used in AP mode directly
 
 // GPIO definitions for motors
 const int LEFT_MOTOR_PIN = 0;  // 左モーターESCの信号線が接続されているGPIOピン (D0)
@@ -305,7 +299,7 @@ void setup() {
     Serial.begin(115200);
     delay(100); // Wait for serial to initialize
 
-    Serial.println("Pico W Web Control Setup");
+    Serial.println("Pico W Web Control Setup - Access Point Mode");
 
     // Initialize Motors
     leftMotor.attach(LEFT_MOTOR_PIN);
@@ -326,57 +320,14 @@ void setup() {
     Serial.println("ESC calibration sequence complete. Motors should be armed and stopped.");
     delay(1000); // Give ESCs time to settle after calibration
 
-    // Connect to Wi-Fi with retry logic
-    Serial.print("Configuring static IP address: ");
-    Serial.println(local_IP);
-    WiFi.config(local_IP, gateway, subnet); // Configure static IP. This function returns void.
-    // Serial.println("STA Failed to configure"); // This check is removed as WiFi.config for Pico core returns void.
-                                              // If config fails, WiFi.begin() will likely fail, which is handled by retry logic.
-
-    Serial.print("Connecting to WiFi: ");
-    Serial.println(WIFI_SSID);
-    WiFi.setHostname(hostname.c_str()); // Set hostname
-    WiFi.mode(WIFI_STA); // Set WiFi to station mode
-
-    bool connected = false;
-    int connect_timeout_ms = 15000; // 15 seconds timeout for each attempt
-
-    // First attempt
-    Serial.println("Attempt 1: Connecting to WiFi...");
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    unsigned long start_time = millis();
-    while (WiFi.status() != WL_CONNECTED && (millis() - start_time) < connect_timeout_ms) {
-        delay(500);
-        Serial.print(".");
-    }
-    Serial.println();
-
-    if (WiFi.status() == WL_CONNECTED) {
-        connected = true;
-    } else {
-        Serial.println("Attempt 1 failed. Retrying (Attempt 2)...");
-        WiFi.disconnect(true); // Disconnect WiFi
-        delay(1000); // Wait a bit before retrying
-        
-        // Second attempt
-        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-        start_time = millis();
-        Serial.println("Attempt 2: Connecting to WiFi...");
-        while (WiFi.status() != WL_CONNECTED && (millis() - start_time) < connect_timeout_ms) {
-            delay(500);
-            Serial.print(".");
-        }
-        Serial.println();
-        if (WiFi.status() == WL_CONNECTED) {
-            connected = true;
-        }
-    }
-
-    if (connected) {
-        Serial.println("");
-        Serial.println("WiFi connected!");
-        Serial.print("IP Address: ");
-        Serial.println(WiFi.localIP());
+    // Setup Access Point
+    Serial.print("Setting up Access Point: ");
+    Serial.println(AP_SSID);
+    WiFi.mode(WIFI_AP); // Set WiFi to Access Point mode
+    if (WiFi.softAP(AP_SSID, AP_PASSWORD)) {
+        Serial.println("Access Point started successfully!");
+        Serial.print("AP IP Address: ");
+        Serial.println(WiFi.softAPIP()); // Print the AP IP address (usually 192.168.4.1)
 
         // Setup WebServer routes
         server.on("/", HTTP_GET, handleRoot);
@@ -384,14 +335,11 @@ void setup() {
 
         // Start server
         server.begin();
-        Serial.println("HTTP server started");
+        Serial.println("HTTP server started on AP");
     } else {
-        Serial.println("");
-        Serial.println("WiFi connection failed after 2 attempts. System halted.");
-        Serial.println("Please check SSID/Password, network availability, and antenna connection.");
-        // Enter a permanent loop to indicate failure, optionally blink an LED
+        Serial.println("Failed to start Access Point. System halted.");
+        // Enter a permanent loop to indicate failure
         while (true) {
-            // You could add LED blinking here to indicate the error state
             delay(1000);
         }
     }
