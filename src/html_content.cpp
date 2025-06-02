@@ -15,23 +15,25 @@ const char index_html[] PROGMEM = R"HTML(
             flex-direction: column;
             align-items: center;
             background-color: #f0f0f0;
-            padding: 5px; /* Reduced padding */
+            padding: 5px;
             box-sizing: border-box;
             min-height: 100vh;
-            justify-content: flex-start; /* Align to top */
-            overflow: hidden; /* Disable scrolling */
-            -webkit-touch-callout: none; /* iOS Safari */
-            -webkit-user-select: none; /* Safari */
-            -khtml-user-select: none; /* Konqueror HTML */
-            -moz-user-select: none; /* Old versions of Firefox */
-            -ms-user-select: none; /* Internet Explorer/Edge */
-            user-select: none; /* Non-prefixed version, currently supported by Chrome, Edge, Opera and Firefox */
+            justify-content: space-between; /* Push controls to bottom */
+            overflow: hidden;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            -khtml-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
         }
         .action-buttons {
-            margin-top: 10px; /* Reduced margin */
-            margin-bottom: 10px; /* Reduced margin */
+            margin-top: 5px; /* Reduced margin-top to narrow space with status_display */
+            /* margin-bottom: 10px; */ 
             display: flex;
-            gap: 5px; /* Reduced gap */
+            flex-direction: column; /* Buttons stacked vertically */
+            align-items: center; /* Center buttons in the column */
+            gap: 15px; /* Increased gap for larger buttons */
             flex-wrap: wrap;
             justify-content: center;
         }
@@ -39,21 +41,25 @@ const char index_html[] PROGMEM = R"HTML(
             background-color: #007BFF;
             border: none;
             color: white;
-            padding: 10px 20px; /* Adjusted padding */
+            padding: 15px 30px; 
             text-align: center;
             text-decoration: none;
             display: inline-block;
-            font-size: 14px; /* Adjusted font size */
+            font-size: 18px; 
             cursor: pointer;
             border-radius: 8px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
             transition: background-color 0.3s ease;
+            width: 200px; /* Fixed width for buttons */
         }
         .action-button:hover {
             background-color: #0056b3;
         }
         .stop-button {
             background-color: #F44336; /* Red for stop */
+            padding: 30px 60px; /* Double the padding of normal action-button */
+            font-size: 24px; /* Larger font for stop button */
+            width: auto; /* Auto width for stop button or a larger fixed one if preferred */
         }
         .stop-button:hover {
             background-color: #c33025;
@@ -64,25 +70,30 @@ const char index_html[] PROGMEM = R"HTML(
             display: flex; 
             justify-content: center;
             align-items: center;
-            margin-top: 5px; /* Reduced margin */
+            width: 100%;
+            margin-bottom: 20px; 
+            /* Estimate button height (padding + font size + border) and add margin */
+            /* Approx button height: (15px*2 + 18px) + (30px*2 + 24px) = 48px + 84px = 132px for two buttons */
+            /* Add gap: 15px. Total ~147px. */
+            /* Moving joystick up by roughly two button heights + gap */
+            margin-top: -150px; /* Adjust this value to move joystick up */ 
         }
         #joystick-base {
-            width: 300px; /* Doubled size */
-            height: 300px; /* Doubled size */
+            width: 300px; /* Restored original size (double of the previous 150px) */
+            height: 300px; /* Restored original size */
             background-color: #cccccc; 
             border-radius: 50%;
             position: relative;
-            margin: 20px auto; /* Reduced margin */
             box-shadow: 0 0 10px rgba(0,0,0,0.2);
         }
         #joystick-handle {
-            width: 150px; /* Doubled size */
-            height: 150px; /* Doubled size */
+            width: 75px; /* Halved size from 150px */
+            height: 75px; /* Halved size from 150px */
             background-color: #555555; 
             border-radius: 50%;
             position: absolute;
-            top: 75px; /* Adjusted for new base size */
-            left: 75px; /* Adjusted for new base size */
+            top: 112.5px; /* Adjusted for new handle size: (300/2) - (75/2) */
+            left: 112.5px; /* Adjusted for new handle size: (300/2) - (75/2) */
             cursor: grab;
             box-shadow: inset 0 0 5px rgba(0,0,0,0.3);
         }
@@ -100,26 +111,27 @@ const char index_html[] PROGMEM = R"HTML(
         }
         button:hover { background-color: #45a049; }
         #status_display {
-            margin-top: 10px; /* Reduced margin */
-            padding: 8px; /* Reduced padding */
+            margin-top: 10px;
+            margin-bottom: 5px; /* Halved margin to bring closer to buttons */
+            padding: 10px; /* Increased padding */
             background-color: #e0e0e0;
             border-radius: 5px;
-            min-height: 20px; /* Ensure it's visible even when empty */
+            min-height: 24px; /* Ensure it's visible even when empty */
             font-weight: bold;
+            text-align: center; /* Center text */
+            width: 90%; /* Take more width */
+            max-width: 400px; /* Max width */
         }
     </style>
 </head>
 <body>
-    <!-- <h1>Pico W Robot Control</h1> --> <!-- Removed h1 tag -->
-    <!-- <p>Control your robot using the buttons and joystick below.</p> --> <!-- Removed p tag -->
-
     <div id="status_display">Waiting for connection...</div>
     <div class="action-buttons">
         <button class="action-button" id="start">Start Calibration</button>
         <button class="action-button stop-button" id="stop">Stop Motors</button>
     </div>
 
-    <div class="controls">
+    <div class="controls"> <!-- Joystick will be pushed towards bottom by body's justify-content: space-between -->
         <div id="joystick-base">
             <div id="joystick-handle"></div>
         </div>

@@ -11,6 +11,7 @@ const uint16_t DEFAULT_ESC_PULSE_FORWARD_HIGH_US = 1940;
 const uint16_t DEFAULT_ESC_PULSE_REVERSE_HIGH_US = 1100;
 const float DEFAULT_MAX_JOYSTICK_DISPLACEMENT = 82.5; // (135 - 52.5)
 const uint16_t PULSE_SMOOTHING_STEP = 5; // Max change in pulse width per update cycle
+static const unsigned long COMMAND_TIMEOUT_MS = 500; // Timeout for command reception
 
 class MotorController {
 public:
@@ -33,6 +34,7 @@ private:
     bool calibrated_ = false; // New flag for calibration status
     Logger& logger_; // Added logger reference
 
+    unsigned long lastCommandTime_; // Last time a command was received
     uint16_t currentLeftPulse_;
     uint16_t currentRightPulse_;
     uint16_t targetLeftPulse_;

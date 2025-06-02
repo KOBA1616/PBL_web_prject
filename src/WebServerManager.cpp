@@ -86,7 +86,7 @@ void WebServerManager::handleControl() {
         responseDoc["status"] = "Motors stopped.";
         responseDoc["calibrated"] = motorController_.isCalibrated(); // Keep calibrated state
         logger_.info("WebServer: Motors stopped by command."); // Changed from logMotorStateChange
-    } else if (strcmp(action, "control") == 0) {
+    } else if (strcmp(action, "joystick") == 0) { // Changed "control" to "joystick"
         if (!motorController_.isCalibrated()) {
             responseDoc["status"] = "Error: ESCs not calibrated. Please press Start.";
             responseDoc["error"] = true;
@@ -98,8 +98,9 @@ void WebServerManager::handleControl() {
             if (doc.containsKey("x") && doc.containsKey("y")) {
                 int x = doc["x"];
                 int y = doc["y"];
-                logger_.debugf("WebServer: Received control command: x=%d, y=%d", x, y);
-                motorController_.drive(x, y);
+                float max_d = doc.containsKey("max_d") ? doc["max_d"].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
+                logger_.debugf("WebServer: Received joystick command: x=%d, y=%d, max_d=%.2f", x, y, max_d);
+                motorController_.drive(x, y, max_d);
                 responseDoc["status"] = "Motors running.";
                 responseDoc["calibrated"] = true;
                 // logger_.info("WebServer: Motors potentially active via control."); // Changed from logMotorStateChange

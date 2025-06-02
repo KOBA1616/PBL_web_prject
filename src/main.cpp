@@ -77,6 +77,7 @@ void setup() {
 void loop() {
     webServerManager.handleClient();
     motorController.update(); // Add call to motor controller update for smoothing
-    Serial.println("Serial Test: Pico W is alive in minimal mode!");
-    delay(1000);
+    // Serial.println("Serial Test: Pico W is alive in minimal mode!"); // Comment out for potentially better performance
+    // delay(1000); // Comment out or significantly reduce for better server responsiveness
+    delay(10); // Optional: small delay to prevent tight loop if necessary, but often not needed
 }

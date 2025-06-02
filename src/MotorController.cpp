@@ -15,7 +15,8 @@ MotorController::MotorController(int left_motor_pin, int right_motor_pin, Logger
       currentLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),
       currentRightPulse_(DEFAULT_ESC_PULSE_STOP_US),
       targetLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),
-      targetRightPulse_(DEFAULT_ESC_PULSE_STOP_US) {
+      targetRightPulse_(DEFAULT_ESC_PULSE_STOP_US),
+      lastCommandTime_(0) { // Initialize lastCommandTime_
     // Initialization, if any, beyond attaching pins
 }
 
@@ -29,6 +30,7 @@ void MotorController::attach() {
     currentRightPulse_ = esc_pulse_stop_us_;
     targetLeftPulse_ = esc_pulse_stop_us_;
     targetRightPulse_ = esc_pulse_stop_us_;
+    lastCommandTime_ = millis(); // Initialize on attach
     logger_.info("MotorController: ESCs attached and set to neutral.");
 }
 
@@ -101,6 +103,7 @@ void MotorController::drive(float x_val, float y_val, float max_joystick_displac
 
     targetLeftPulse_ = constrain(calculated_left_target_pulse, esc_pulse_reverse_high_us_, esc_pulse_forward_high_us_);
     targetRightPulse_ = constrain(calculated_right_target_pulse, esc_pulse_reverse_high_us_, esc_pulse_forward_high_us_);
+    lastCommandTime_ = millis(); // Update last command time
     
     // Do not write to motors directly here, update() will handle it
     // logger_.debugf("MotorController: New targets L:%d R:%d", targetLeftPulse_, targetRightPulse_);
@@ -115,6 +118,7 @@ void MotorController::stopMotors() {
     currentRightPulse_ = esc_pulse_stop_us_;
     leftMotor_.writeMicroseconds(esc_pulse_stop_us_);
     rightMotor_.writeMicroseconds(esc_pulse_stop_us_);
+    lastCommandTime_ = millis(); // Update last command time as this is a command
 }
 
 void MotorController::setRawPulse(int left_pulse, int right_pulse) {
@@ -125,10 +129,21 @@ void MotorController::setRawPulse(int left_pulse, int right_pulse) {
     currentRightPulse_ = targetRightPulse_;
     leftMotor_.writeMicroseconds(currentLeftPulse_);
     rightMotor_.writeMicroseconds(currentRightPulse_);
+    lastCommandTime_ = millis(); // Update last command time
     // logger_.debugf("MotorController: Raw pulse set L:%d R:%d", currentLeftPulse_, currentRightPulse_);
 }
 
 void MotorController::update() {
+    // Check for command timeout
+    if (millis() - lastCommandTime_ > COMMAND_TIMEOUT_MS) {
+        if (targetLeftPulse_ != esc_pulse_stop_us_ || targetRightPulse_ != esc_pulse_stop_us_) {
+            logger_.warn("MotorController: Command timeout! Stopping motors.");
+            targetLeftPulse_ = esc_pulse_stop_us_;
+            targetRightPulse_ = esc_pulse_stop_us_;
+            // Smoothing will take care of gradual stop
+        }
+    }
+
     bool changed = false;
 
     // Smooth left motor pulse
