@@ -1,0 +1,113 @@
+#include "MotorController.h"
+#include <Arduino.h> // For Serial, delay, map, constrain
+// Logger will be passed if needed, or use a global one
+
+// ESC Pulse definitions from header are used as defaults or can be overridden.
+// We will use the member variables initialized by constructor or defaults.
+
+MotorController::MotorController(int left_motor_pin, int right_motor_pin, Logger& logger)
+    : left_motor_pin_(left_motor_pin), right_motor_pin_(right_motor_pin),
+      logger_(logger), // Initialize logger reference
+      calibrated_(false), // Initialize calibrated_ flag
+      esc_pulse_stop_us_(DEFAULT_ESC_PULSE_STOP_US),
+      esc_pulse_forward_high_us_(DEFAULT_ESC_PULSE_FORWARD_HIGH_US),
+      esc_pulse_reverse_high_us_(DEFAULT_ESC_PULSE_REVERSE_HIGH_US) {
+    // Initialization, if any, beyond attaching pins
+}
+
+void MotorController::attach() {
+    leftMotor_.attach(left_motor_pin_);
+    rightMotor_.attach(right_motor_pin_);
+    logger_.info("MotorController: ESCs attached.");
+}
+
+// Implementation matches header declaration (with default arguments)
+void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint16_t neutral_pulse) {
+    logger_.info("MotorController: Starting ESC calibration sequence...");
+
+    // Step 1: Sending MAX pulse
+    logger_.debugf("Step 1: Sending MAX pulse (%dus).", max_pulse);
+    leftMotor_.writeMicroseconds(max_pulse);
+    rightMotor_.writeMicroseconds(max_pulse);
+    delay(2000); // Delay from reference after MAX
+
+    // Step 2: Sending MIN pulse
+    logger_.debugf("Step 2: Sending MIN pulse (%dus).", min_pulse);
+    leftMotor_.writeMicroseconds(min_pulse);
+    rightMotor_.writeMicroseconds(min_pulse);
+    delay(3000); // Delay from reference after MIN
+
+    // Step 3: Sending NEUTRAL pulse
+    logger_.debugf("Step 3: Sending NEUTRAL pulse (%dus).", neutral_pulse);
+    leftMotor_.writeMicroseconds(neutral_pulse);
+    rightMotor_.writeMicroseconds(neutral_pulse);
+
+    logger_.info("MotorController: ESC calibration sequence complete.");
+    calibrated_ = true; // Set calibration flag
+    delay(1000); // Give ESCs time to settle
+}
+
+// Implementation matches header declaration (with default arguments)
+void MotorController::drive(float x_val, float y_val, float max_joystick_displacement) {
+    // Normalize joystick input to -1.0 to 1.0 range
+    // Assuming y_val from JS: positive Y is "down", negative Y is "up".
+    // If "handle up" = forward, then norm_y should use -y_val.
+    float norm_y = -y_val / max_joystick_displacement; // Invert Y based on typical joystick behavior
+    float norm_x = x_val / max_joystick_displacement;
+
+    norm_y = constrain(norm_y, -1.0, 1.0);
+    norm_x = constrain(norm_x, -1.0, 1.0);
+
+    float forward_power = norm_y;
+    float turn_power = norm_x;
+
+    float left_power = forward_power - turn_power;
+    float right_power = forward_power + turn_power;
+
+    left_power = constrain(left_power, -1.0, 1.0);
+    right_power = constrain(right_power, -1.0, 1.0);
+
+    int left_motor_pulse_target;
+    int right_motor_pulse_target;
+
+    if (left_power >= 0) {
+        left_motor_pulse_target = map(left_power * 100, 0, 100, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
+    } else {
+        left_motor_pulse_target = map(left_power * 100, -100, 0, esc_pulse_reverse_high_us_, esc_pulse_stop_us_);
+    }
+
+    if (right_power >= 0) {
+        right_motor_pulse_target = map(right_power * 100, 0, 100, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
+    } else {
+        right_motor_pulse_target = map(right_power * 100, -100, 0, esc_pulse_reverse_high_us_, esc_pulse_stop_us_);
+    }
+
+    left_motor_pulse_target = constrain(left_motor_pulse_target, esc_pulse_reverse_high_us_, esc_pulse_forward_high_us_);
+    right_motor_pulse_target = constrain(right_motor_pulse_target, esc_pulse_reverse_high_us_, esc_pulse_forward_high_us_);
+    
+    leftMotor_.writeMicroseconds(left_motor_pulse_target);
+    rightMotor_.writeMicroseconds(right_motor_pulse_target);
+}
+
+void MotorController::stopMotors() {
+    logger_.info("MotorController: Stopping motors.");
+    leftMotor_.writeMicroseconds(esc_pulse_stop_us_);
+    rightMotor_.writeMicroseconds(esc_pulse_stop_us_);
+}
+
+void MotorController::setRawPulse(int left_pulse, int right_pulse) {
+    leftMotor_.writeMicroseconds(left_pulse);
+    rightMotor_.writeMicroseconds(right_pulse);
+}
+
+// New method implementation
+bool MotorController::isCalibrated() {
+    return calibrated_;
+}
+
+// mapPowerToPulse method is declared in .h but not defined in the provided .cpp.
+// If it's intended to be used, its definition should be added.
+// For now, the logic is directly in drive().
+// int MotorController::mapPowerToPulse(float power, bool is_left_motor) {
+//     // Implementation here
+// }
