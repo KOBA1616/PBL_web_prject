@@ -7,18 +7,29 @@
 
 MotorController::MotorController(int left_motor_pin, int right_motor_pin, Logger& logger)
     : left_motor_pin_(left_motor_pin), right_motor_pin_(right_motor_pin),
-      logger_(logger), // Initialize logger reference
-      calibrated_(false), // Initialize calibrated_ flag
+      logger_(logger),
+      calibrated_(false),
       esc_pulse_stop_us_(DEFAULT_ESC_PULSE_STOP_US),
       esc_pulse_forward_high_us_(DEFAULT_ESC_PULSE_FORWARD_HIGH_US),
-      esc_pulse_reverse_high_us_(DEFAULT_ESC_PULSE_REVERSE_HIGH_US) {
+      esc_pulse_reverse_high_us_(DEFAULT_ESC_PULSE_REVERSE_HIGH_US),
+      currentLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),
+      currentRightPulse_(DEFAULT_ESC_PULSE_STOP_US),
+      targetLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),
+      targetRightPulse_(DEFAULT_ESC_PULSE_STOP_US) {
     // Initialization, if any, beyond attaching pins
 }
 
 void MotorController::attach() {
     leftMotor_.attach(left_motor_pin_);
     rightMotor_.attach(right_motor_pin_);
-    logger_.info("MotorController: ESCs attached.");
+    // Ensure motors are stopped (at neutral) upon attaching
+    leftMotor_.writeMicroseconds(esc_pulse_stop_us_);
+    rightMotor_.writeMicroseconds(esc_pulse_stop_us_);
+    currentLeftPulse_ = esc_pulse_stop_us_;
+    currentRightPulse_ = esc_pulse_stop_us_;
+    targetLeftPulse_ = esc_pulse_stop_us_;
+    targetRightPulse_ = esc_pulse_stop_us_;
+    logger_.info("MotorController: ESCs attached and set to neutral.");
 }
 
 // Implementation matches header declaration (with default arguments)
@@ -41,6 +52,12 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
     logger_.debugf("Step 3: Sending NEUTRAL pulse (%dus).", neutral_pulse);
     leftMotor_.writeMicroseconds(neutral_pulse);
     rightMotor_.writeMicroseconds(neutral_pulse);
+
+    // After calibration, motors should be at neutral and targets reflect this
+    currentLeftPulse_ = neutral_pulse;
+    currentRightPulse_ = neutral_pulse;
+    targetLeftPulse_ = neutral_pulse;
+    targetRightPulse_ = neutral_pulse;
 
     logger_.info("MotorController: ESC calibration sequence complete.");
     calibrated_ = true; // Set calibration flag
@@ -67,37 +84,78 @@ void MotorController::drive(float x_val, float y_val, float max_joystick_displac
     left_power = constrain(left_power, -1.0, 1.0);
     right_power = constrain(right_power, -1.0, 1.0);
 
-    int left_motor_pulse_target;
-    int right_motor_pulse_target;
+    int calculated_left_target_pulse;
+    int calculated_right_target_pulse;
 
     if (left_power >= 0) {
-        left_motor_pulse_target = map(left_power * 100, 0, 100, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
+        calculated_left_target_pulse = map(left_power * 100, 0, 100, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
     } else {
-        left_motor_pulse_target = map(left_power * 100, -100, 0, esc_pulse_reverse_high_us_, esc_pulse_stop_us_);
+        calculated_left_target_pulse = map(left_power * 100, -100, 0, esc_pulse_reverse_high_us_, esc_pulse_stop_us_);
     }
 
     if (right_power >= 0) {
-        right_motor_pulse_target = map(right_power * 100, 0, 100, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
+        calculated_right_target_pulse = map(right_power * 100, 0, 100, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
     } else {
-        right_motor_pulse_target = map(right_power * 100, -100, 0, esc_pulse_reverse_high_us_, esc_pulse_stop_us_);
+        calculated_right_target_pulse = map(right_power * 100, -100, 0, esc_pulse_reverse_high_us_, esc_pulse_stop_us_);
     }
 
-    left_motor_pulse_target = constrain(left_motor_pulse_target, esc_pulse_reverse_high_us_, esc_pulse_forward_high_us_);
-    right_motor_pulse_target = constrain(right_motor_pulse_target, esc_pulse_reverse_high_us_, esc_pulse_forward_high_us_);
+    targetLeftPulse_ = constrain(calculated_left_target_pulse, esc_pulse_reverse_high_us_, esc_pulse_forward_high_us_);
+    targetRightPulse_ = constrain(calculated_right_target_pulse, esc_pulse_reverse_high_us_, esc_pulse_forward_high_us_);
     
-    leftMotor_.writeMicroseconds(left_motor_pulse_target);
-    rightMotor_.writeMicroseconds(right_motor_pulse_target);
+    // Do not write to motors directly here, update() will handle it
+    // logger_.debugf("MotorController: New targets L:%d R:%d", targetLeftPulse_, targetRightPulse_);
 }
 
 void MotorController::stopMotors() {
-    logger_.info("MotorController: Stopping motors.");
+    logger_.info("MotorController: Stopping motors (setting targets and current to neutral).");
+    targetLeftPulse_ = esc_pulse_stop_us_;
+    targetRightPulse_ = esc_pulse_stop_us_;
+    // For immediate stop, also force current pulse and write
+    currentLeftPulse_ = esc_pulse_stop_us_;
+    currentRightPulse_ = esc_pulse_stop_us_;
     leftMotor_.writeMicroseconds(esc_pulse_stop_us_);
     rightMotor_.writeMicroseconds(esc_pulse_stop_us_);
 }
 
 void MotorController::setRawPulse(int left_pulse, int right_pulse) {
-    leftMotor_.writeMicroseconds(left_pulse);
-    rightMotor_.writeMicroseconds(right_pulse);
+    // This method bypasses smoothing and sets targets directly, then updates current pulses.
+    targetLeftPulse_ = constrain(left_pulse, esc_pulse_reverse_high_us_, esc_pulse_forward_high_us_);
+    targetRightPulse_ = constrain(right_pulse, esc_pulse_reverse_high_us_, esc_pulse_forward_high_us_);
+    currentLeftPulse_ = targetLeftPulse_;
+    currentRightPulse_ = targetRightPulse_;
+    leftMotor_.writeMicroseconds(currentLeftPulse_);
+    rightMotor_.writeMicroseconds(currentRightPulse_);
+    // logger_.debugf("MotorController: Raw pulse set L:%d R:%d", currentLeftPulse_, currentRightPulse_);
+}
+
+void MotorController::update() {
+    bool changed = false;
+
+    // Smooth left motor pulse
+    if (currentLeftPulse_ != targetLeftPulse_) {
+        changed = true;
+        if (targetLeftPulse_ > currentLeftPulse_) {
+            currentLeftPulse_ = min(targetLeftPulse_, (uint16_t)(currentLeftPulse_ + PULSE_SMOOTHING_STEP));
+        } else {
+            currentLeftPulse_ = max(targetLeftPulse_, (uint16_t)(currentLeftPulse_ - PULSE_SMOOTHING_STEP));
+        }
+    }
+
+    // Smooth right motor pulse
+    if (currentRightPulse_ != targetRightPulse_) {
+        changed = true;
+        if (targetRightPulse_ > currentRightPulse_) {
+            currentRightPulse_ = min(targetRightPulse_, (uint16_t)(currentRightPulse_ + PULSE_SMOOTHING_STEP));
+        } else {
+            currentRightPulse_ = max(targetRightPulse_, (uint16_t)(currentRightPulse_ - PULSE_SMOOTHING_STEP));
+        }
+    }
+
+    if (changed) {
+        leftMotor_.writeMicroseconds(currentLeftPulse_);
+        rightMotor_.writeMicroseconds(currentRightPulse_);
+        // logger_.debugf("MotorController Update: L:%d R:%d (Targets L:%d R:%d)", currentLeftPulse_, currentRightPulse_, targetLeftPulse_, targetRightPulse_);
+    }
 }
 
 // New method implementation

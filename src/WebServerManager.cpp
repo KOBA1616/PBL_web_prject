@@ -1,4 +1,6 @@
 #include "WebServerManager.h"
+#include <ArduinoJson.h> // ArduinoJsonライブラリをインクルード
+#include "html_content.h" // ★ 追加: PROGMEMに格納されたHTMLの宣言をインクルード
 
 WebServerManager::WebServerManager(MotorController& motorController, Logger& logger)
     : server_(80), motorController_(motorController), logger_(logger) {
@@ -21,85 +23,105 @@ void WebServerManager::setupRoutes() {
 }
 
 void WebServerManager::handleRoot() {
-    if (!LittleFS.exists("/index.html")) {
-        logger_.error("WebServerManager FS Error: /index.html not found!");
-        server_.send(404, "text/plain", "File Not Found: /index.html. Please upload filesystem image.");
-        return;
-    }
-    File file = LittleFS.open("/index.html", "r");
-    if (!file) {
-        logger_.error("WebServerManager FS Error: Failed to open /index.html for reading.");
-        server_.send(500, "text/plain", "Server Error: Could not open HTML file.");
-        return;
-    }
-    server_.streamFile(file, "text/html");
-    file.close();
-    logger_.infof("WebServerManager: Served /index.html (Size: %d bytes) from LittleFS", file.size());
+    // LittleFS.exists や LittleFS.open を使用していた部分を削除
+    server_.send_P(200, "text/html", index_html); // ★ 変更: PROGMEMからHTMLを送信
+    logger_.infof("WebServerManager: Served /index.html from PROGMEM");
 }
 
 void WebServerManager::handleControl() {
-    if (server_.method() != HTTP_POST) {
-        logger_.warn("WebServerManager: Received non-POST request on /control. Stopping motors.");
-        motorController_.stopMotors(); // 安全のため停止
-        server_.send(405, "text/plain", "Method Not Allowed");
+    if (server_.method() != HTTP_POST) { // Changed server-> to server_.
+        server_.send(405, "text/plain", "Method Not Allowed"); // Changed server-> to server_.
+        logger_.warn("[Network] /control - Method Not Allowed");
         return;
     }
 
-    String action = server_.arg("action"); // "action" をまず取得試行
+    String body = server_.arg("plain"); // Changed server-> to server_.
+    StaticJsonDocument<256> doc; // Adjust size as needed
+    DeserializationError error = deserializeJson(doc, body);
 
-    if (action != "") { // "action" パラメータが存在する場合
-        logger_.infof("WebServerManager Action: %s", action.c_str());
-
-        if (action == "start") {
-            logger_.info("WebServerManager Command: Start");
-            if (!motorController_.isCalibrated()) {
-                logger_.info("WebServerManager: ESCs not calibrated. Calibrating now...");
-                motorController_.calibrateESCs();
-            } else {
-                logger_.info("WebServerManager: ESCs already calibrated. Ensuring motors are stopped.");
-            }
-            motorController_.stopMotors(); // キャリブレーション後または既にキャリブレーション済みの場合、モーターを停止状態にする
-            server_.send(200, "text/plain", "Start command processed. Motors are in neutral.");
-        } else if (action == "stop") {
-            logger_.info("WebServerManager Command: Stop");
-            motorController_.stopMotors();
-            server_.send(200, "text/plain", "Stop command processed. Motors stopped.");
-        } else {
-            logger_.warnf("WebServerManager: Unknown action '%s' received. Stopping motors.", action.c_str());
-            motorController_.stopMotors(); // 未知のアクションの場合は安全のため停止
-            server_.send(400, "text/plain", "Unknown action.");
-        }
-    } else if (server_.hasArg("x") && server_.hasArg("y") && server_.hasArg("angle")) { // ジョイスティック操作の場合
-        if (!motorController_.isCalibrated()) {
-            logger_.warn("WebServerManager: Joystick command received, but ESCs are not calibrated. Stopping motors and ignoring.");
-            motorController_.stopMotors(); // 安全のため停止
-            server_.send(403, "text/plain", "ESCs not calibrated. Send 'start' action first.");
-            return;
-        }
-        String x_str = server_.arg("x");
-        String y_str = server_.arg("y");
-        // String angle_str = server_.arg("angle"); // Angle not currently used
-
-        logger_.debugf("WebServerManager Joystick: X: %s, Y: %s", x_str.c_str(), y_str.c_str());
-
-        float x_val = x_str.toFloat();
-        float y_val = y_str.toFloat();
-
-        // TODO: x_val, y_val の妥当性チェック (例: NaNでないか、極端な値でないか) を追加することも検討
-        // if (isnan(x_val) || isnan(y_val)) {
-        //     logger_.error("WebServerManager: Invalid joystick float values. Stopping motors.");
-        //     motorController_.stopMotors();
-        //     server_.send(400, "text/plain", "Invalid joystick data.");
-        //     return;
-        // }
-
-        const float MAX_JOYSTICK_DISPLACEMENT = 82.5; 
-        motorController_.drive(x_val, y_val, MAX_JOYSTICK_DISPLACEMENT);
-        server_.send(200, "text/plain", "Joystick command processed.");
-
-    } else {
-        logger_.warn("WebServerManager: No valid command parameters received (action or x,y,angle). Stopping motors.");
-        motorController_.stopMotors(); // 有効なパラメータがない場合は安全のため停止
-        server_.send(400, "text/plain", "Invalid command parameters.");
+    if (error) {
+        StaticJsonDocument<128> errorResponseDoc;
+        errorResponseDoc["status"] = "Invalid JSON";
+        errorResponseDoc["error"] = true;
+        String errorResponseString;
+        serializeJson(errorResponseDoc, errorResponseString);
+        server_.send(400, "application/json", errorResponseString); // Changed server-> to server_.
+        logger_.warnf("[Network] /control - Invalid JSON received: %s", error.c_str());
+        motorController_.stopMotors();
+        return;
     }
+
+    const char* action = doc["action"];
+    String responseMessage;
+    int httpStatusCode = 200;
+    StaticJsonDocument<128> responseDoc; // For crafting JSON responses
+
+    if (action == nullptr) {
+        responseDoc["status"] = "Unknown action";
+        responseDoc["error"] = true;
+        serializeJson(responseDoc, responseMessage);
+        server_.send(400, "application/json", responseMessage); // Changed server-> to server_.
+        logger_.warn("[Network] /control - Unknown action (null)");
+        motorController_.stopMotors();
+        return;
+    }
+
+    logger_.infof("[Network] /control - Action: %s", action);
+
+    if (strcmp(action, "start") == 0) {
+        if (!motorController_.isCalibrated()) {
+            logger_.info("WebServer: Received start command, initiating ESC calibration.");
+            motorController_.calibrateESCs(); // This will set motors to neutral after calibration
+            responseDoc["status"] = "ESCs calibrated. Motors neutral.";
+            responseDoc["calibrated"] = true;
+            logger_.info("WebServer: ESCs calibrated. Motors neutral.");
+        } else {
+            responseDoc["status"] = "ESCs already calibrated.";
+            responseDoc["calibrated"] = true;
+            logger_.info("WebServer: Received start command, but ESCs already calibrated.");
+        }
+    } else if (strcmp(action, "stop") == 0) {
+        logger_.info("WebServer: Received stop command.");
+        motorController_.stopMotors(); // Corrected method name
+        responseDoc["status"] = "Motors stopped.";
+        responseDoc["calibrated"] = motorController_.isCalibrated(); // Keep calibrated state
+        logger_.info("WebServer: Motors stopped by command."); // Changed from logMotorStateChange
+    } else if (strcmp(action, "control") == 0) {
+        if (!motorController_.isCalibrated()) {
+            responseDoc["status"] = "Error: ESCs not calibrated. Please press Start.";
+            responseDoc["error"] = true;
+            responseDoc["calibrated"] = false;
+            httpStatusCode = 400; // Bad Request
+            logger_.warn("WebServer: Control command received before ESC calibration.");
+            motorController_.stopMotors(); // Corrected method name & ensure motors are stopped
+        } else {
+            if (doc.containsKey("x") && doc.containsKey("y")) {
+                int x = doc["x"];
+                int y = doc["y"];
+                logger_.debugf("WebServer: Received control command: x=%d, y=%d", x, y);
+                motorController_.drive(x, y);
+                responseDoc["status"] = "Motors running.";
+                responseDoc["calibrated"] = true;
+                // logger_.info("WebServer: Motors potentially active via control."); // Changed from logMotorStateChange
+            } else {
+                responseDoc["status"] = "Error: Missing x/y for control.";
+                responseDoc["error"] = true;
+                responseDoc["calibrated"] = motorController_.isCalibrated();
+                httpStatusCode = 400;
+                logger_.warn("WebServer: Control command missing x/y data.");
+                motorController_.stopMotors(); // Corrected method name
+            }
+        }
+    } else {
+        responseDoc["status"] = "Unknown action: " + String(action);
+        responseDoc["error"] = true;
+        responseDoc["calibrated"] = motorController_.isCalibrated();
+        httpStatusCode = 400;
+        logger_.warnf("WebServer: Received unknown action: %s", action);
+        motorController_.stopMotors(); // Corrected method name & stop motors on unknown action
+    }
+
+    responseMessage = ""; // Clear before serializing new response
+    serializeJson(responseDoc, responseMessage);
+    server_.send(httpStatusCode, "application/json", responseMessage); // Changed server-> to server_.
 }

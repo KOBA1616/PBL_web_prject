@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <WiFi.h>        // For Pico W WiFi
 #include "MotorController.h" // Include the MotorController header
-#include <LittleFS.h>    // For reading HTML file from filesystem (used by WebServerManager)
+// #include <LittleFS.h>    // For reading HTML file from filesystem (used by WebServerManager)
 #include "WebServerManager.h" // Include the new WebServerManager header
 #include "Logger.h"           // Include the new Logger header
 
@@ -26,30 +26,35 @@ WebServerManager webServerManager(motorController, logger); // Updated construct
 
 void setup() {
     Serial.begin(115200);
+    // シリアルポートが開くまで少し待つ (特にネイティブUSBの場合)
+    while (!Serial && millis() < 5000) {
+        delay(100);
+    }
+    Serial.println("Serial Test: Setup complete. Minimal functions.");
 
     logger.logSystemBooting();
-
-    logger.logLittleFSInit();
-    if (!LittleFS.begin()) {
-        logger.logLittleFSMountResult(false);
-        while (true) { delay(1000); }
-    }
-    logger.logLittleFSMountResult(true);
+    // logger.logLittleFSInit();
+    
+    // if (!LittleFS.begin()) {
+    //     logger.logLittleFSMountResult(false);
+    //     while (true) { delay(1000); }
+    // }
+    // logger.logLittleFSMountResult(true);
 
     // Optional: Check if index.html exists for debugging during setup
     // This check can also be part of WebServerManager or done here for early diagnostics
-    bool indexExists = LittleFS.exists("/index.html");
-    if (indexExists) {
-        File f = LittleFS.open("/index.html", "r");
-        if (f) {
-            logger.logIndexFileStatus(true, true, f.size());
-            f.close();
-        } else {
-            logger.logIndexFileStatus(true, false);
-        }
-    } else {
-        logger.logIndexFileStatus(false, false);
-    }
+    // bool indexExists = LittleFS.exists("/index.html");
+    // if (indexExists) {
+    //     File f = LittleFS.open("/index.html", "r");
+    //     if (f) {
+    //         logger.logIndexFileStatus(true, true, f.size());
+    //         f.close();
+    //     } else {
+    //         logger.logIndexFileStatus(true, false);
+    //     }
+    // } else {
+    //     logger.logIndexFileStatus(false, false);
+    // }
 
     logger.logMotorControllerInit();
     motorController.attach(); // Attach should also use logger if it has messages
@@ -71,4 +76,7 @@ void setup() {
 
 void loop() {
     webServerManager.handleClient();
+    motorController.update(); // Add call to motor controller update for smoothing
+    Serial.println("Serial Test: Pico W is alive in minimal mode!");
+    delay(1000);
 }
