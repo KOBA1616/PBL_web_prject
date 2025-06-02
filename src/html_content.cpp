@@ -1,45 +1,52 @@
+// filepath: c:\Users\ichirou\Documents\PlatformIO\Projects\PBL_web_prject\src\html_content.cpp
 // filepath: c:/Users/ichirou/Documents/PlatformIO/Projects/PBL_web_prject/src/html_content.cpp
 #include "html_content.h"
 
-const char index_html[] PROGMEM = R"rawliteral(
+const char index_html[] PROGMEM = R"HTML(
 <!DOCTYPE html>
 <html>
 <head>
     <title>Pico W Web Server</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <style>
         body {
             font-family: Arial, sans-serif;
             display: flex;
             flex-direction: column;
             align-items: center;
-            /* margin-top: 10px; */ /* Removed margin-top */
             background-color: #f0f0f0;
-            padding: 10px; /* Added padding */
-            box-sizing: border-box; /* Ensures padding doesn't add to total width/height */
-            min-height: 100vh; /* Try to make body at least viewport height */
-            justify-content: space-around; /* Distribute space if content is short */
+            padding: 5px; /* Reduced padding */
+            box-sizing: border-box;
+            min-height: 100vh;
+            justify-content: flex-start; /* Align to top */
+            overflow: hidden; /* Disable scrolling */
+            -webkit-touch-callout: none; /* iOS Safari */
+            -webkit-user-select: none; /* Safari */
+            -khtml-user-select: none; /* Konqueror HTML */
+            -moz-user-select: none; /* Old versions of Firefox */
+            -ms-user-select: none; /* Internet Explorer/Edge */
+            user-select: none; /* Non-prefixed version, currently supported by Chrome, Edge, Opera and Firefox */
         }
         .action-buttons {
-            margin-top: 15px; /* Reduced margin */
-            margin-bottom: 20px; /* Reduced margin */
+            margin-top: 10px; /* Reduced margin */
+            margin-bottom: 10px; /* Reduced margin */
             display: flex;
-            gap: 10px; /* Reduced gap */
-            flex-wrap: wrap; /* Allow buttons to wrap on very small screens */
+            gap: 5px; /* Reduced gap */
+            flex-wrap: wrap;
             justify-content: center;
         }
         .action-button {
             background-color: #007BFF;
             border: none;
             color: white;
-            padding: 12px 24px; /* Reduced padding */
+            padding: 10px 20px; /* Adjusted padding */
             text-align: center;
             text-decoration: none;
             display: inline-block;
-            font-size: 16px; /* Reduced font size */
+            font-size: 14px; /* Adjusted font size */
             cursor: pointer;
             border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1); /* Slightly reduced shadow */
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
             transition: background-color 0.3s ease;
         }
         .action-button:hover {
@@ -57,25 +64,25 @@ const char index_html[] PROGMEM = R"rawliteral(
             display: flex; 
             justify-content: center;
             align-items: center;
-            margin-top: 10px; /* Reduced margin */
+            margin-top: 5px; /* Reduced margin */
         }
         #joystick-base {
-            width: 150px; /* 100px * 1.5 */
-            height: 150px; /* 100px * 1.5 */
+            width: 300px; /* Doubled size */
+            height: 300px; /* Doubled size */
             background-color: #cccccc; 
             border-radius: 50%;
             position: relative;
-            margin: 50px auto;
+            margin: 20px auto; /* Reduced margin */
             box-shadow: 0 0 10px rgba(0,0,0,0.2);
         }
         #joystick-handle {
-            width: 75px; /* 50px * 1.5 */
-            height: 75px; /* 50px * 1.5 */
+            width: 150px; /* Doubled size */
+            height: 150px; /* Doubled size */
             background-color: #555555; 
             border-radius: 50%;
             position: absolute;
-            top: 37.5px; /* (150px - 75px) / 2 */
-            left: 37.5px; /* (150px - 75px) / 2 */
+            top: 75px; /* Adjusted for new base size */
+            left: 75px; /* Adjusted for new base size */
             cursor: grab;
             box-shadow: inset 0 0 5px rgba(0,0,0,0.3);
         }
@@ -93,8 +100,8 @@ const char index_html[] PROGMEM = R"rawliteral(
         }
         button:hover { background-color: #45a049; }
         #status_display {
-            margin-top: 20px;
-            padding: 10px;
+            margin-top: 10px; /* Reduced margin */
+            padding: 8px; /* Reduced padding */
             background-color: #e0e0e0;
             border-radius: 5px;
             min-height: 20px; /* Ensure it's visible even when empty */
@@ -137,8 +144,9 @@ const char index_html[] PROGMEM = R"rawliteral(
         }
 
         function sendControlCommand(command, data = {}) {
-            const statusDisplay = document.getElementById('status_display');
-            statusDisplay.textContent = 'Sending command...';
+            if (command !== 'joystick') { // Only show "Sending command..." for non-joystick commands
+                updateStatus('Sending ' + command + ' command...');
+            }
             
             let body = { action: command, ...data };
 
@@ -161,9 +169,9 @@ const char index_html[] PROGMEM = R"rawliteral(
             .then(data => {
                 console.log('Success:', data);
                 if (data && data.status) {
-                    statusDisplay.textContent = data.status;
-                } else {
-                    statusDisplay.textContent = 'Command sent, no specific status.';
+                    updateStatus(data.status); // Update status with server response
+                } else if (command !== 'joystick') { // Avoid clearing status for joystick if no specific status
+                    updateStatus(command + ' command sent, no specific status.');
                 }
                 // Update UI based on calibration status if provided
                 if (typeof data.calibrated !== 'undefined') {
@@ -180,7 +188,7 @@ const char index_html[] PROGMEM = R"rawliteral(
             })
             .catch((error) => {
                 console.error('Error:', error);
-                statusDisplay.textContent = `Error: ${error.message}`;
+                updateStatus(`Error: ${error.message}`); // Update status with error
                 // Potentially revert UI to a safe state, e.g., disable joystick if error indicates not calibrated
                 document.getElementById('joystick_container').style.opacity = 0.5;
                 document.getElementById('stop_button').disabled = true;
@@ -269,4 +277,4 @@ const char index_html[] PROGMEM = R"rawliteral(
     </script>
 </body>
 </html>
-)rawliteral";
+)HTML";
