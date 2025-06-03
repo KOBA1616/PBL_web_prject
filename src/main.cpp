@@ -70,9 +70,7 @@ void loop() {
     static unsigned long lastLedUpdate = 0; // Initialize to 0 to allow immediate first update
     static bool ledState = true; // Start with LED on
     static bool firstRun = true; // Flag to handle first run
-    unsigned long currentTime = millis();
-    
-    // On first run, ensure LED is on and set proper timer
+    unsigned long currentTime = millis();    // On first run, ensure LED is on and set proper timer
     if (firstRun) {
         digitalWrite(LED_PIN, HIGH);
         ledState = true;
