@@ -68,7 +68,8 @@ void WebServerManager::handleControl() {
 
     logger_.infof("[Network] /control - Action: %s", action);    if (strcmp(action, "start") == 0) {
         if (!motorController_.isCalibrated()) {
-            logger_.info("WebServer: Received start command, initiating ESC calibration.");
+            logger_.info("WebServer: Received start command, initiating pulse signals and ESC calibration.");
+            motorController_.startPulseSignals(); // ★ 追加: パルス信号開始
             motorController_.calibrateESCs(); // This will set motors to neutral after calibration
             motorController_.setCanRunMotors(true); // Enable motor driving after calibration
             responseDoc["status"] = "ESCs calibrated. Motors enabled.";
@@ -76,12 +77,13 @@ void WebServerManager::handleControl() {
             responseDoc["motors_enabled"] = true;
             logger_.info("WebServer: ESCs calibrated. Motors enabled.");
         } else {
+            motorController_.startPulseSignals(); // ★ 追加: パルス信号開始（既にキャリブレーション済みの場合）
             motorController_.setCanRunMotors(true); // Re-enable motor driving if already calibrated
             responseDoc["status"] = "ESCs already calibrated. Motors re-enabled.";
             responseDoc["calibrated"] = true;
             responseDoc["motors_enabled"] = true;
             logger_.info("WebServer: Received start command, but ESCs already calibrated. Motors re-enabled.");
-        }    } else if (strcmp(action, "stop") == 0) {
+        }} else if (strcmp(action, "stop") == 0) {
         logger_.info("WebServer: Received stop command.");
         motorController_.stopMotors(); // Corrected method name
         responseDoc["status"] = "Motors stopped. Press Start to re-enable.";

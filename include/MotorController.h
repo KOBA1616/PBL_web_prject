@@ -23,6 +23,7 @@ class MotorController {
 public:
     MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin, Logger& logger); // Added reverse pins
     void attach();
+    void startPulseSignals(); // ★ 追加: パルス信号開始メソッド
     void calibrateESCs(uint16_t max_pulse = DEFAULT_ESC_PULSE_FORWARD_HIGH_US,
                        uint16_t min_pulse = DEFAULT_ESC_PULSE_REVERSE_HIGH_US,
                        uint16_t neutral_pulse = DEFAULT_ESC_PULSE_STOP_US);
@@ -43,6 +44,7 @@ private:
     int right_motor_pin_;
     int right_motor_reverse_pin_;    bool calibrated_ = false; // New flag for calibration status
     bool can_run_motors_ = false; // ★ 追加: モーター駆動許可フラグ
+    bool pulse_signals_started_ = false; // ★ 追加: パルス信号開始フラグ
     Logger& logger_; // Added logger reference
     unsigned long lastCommandTime_; // Last time a command was received
     unsigned long lastNonZeroCommandTime_; // Last time a non-zero command was received

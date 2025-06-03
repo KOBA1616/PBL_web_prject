@@ -41,14 +41,13 @@ void setup() {
         delay(100);
     }
     Serial.println("Serial Test: Setup complete. Minimal functions.");
-    
-    logger.logSystemBooting();
+      logger.logSystemBooting();
     logger.info("Power LED turned ON - System powered up successfully.");
     logger.logMotorControllerInit();
     motorController.attach(); // Attach should also use logger if it has messages
     
-    // ESCキャリブレーションは手動実行のみ（自動実行しない）
-    logger.info("Motor controller attached. ESC calibration must be started manually via web interface.");
+    // ESCキャリブレーションとパルス信号は手動実行のみ（自動実行しない）
+    logger.info("Motor controller attached. Pulse signals and ESC calibration must be started manually via web interface.");
 
     logger.logAPInit();
     WiFi.mode(WIFI_AP);

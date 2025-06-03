@@ -10,10 +10,11 @@ MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin,
       right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin),
       calibrated_(false),
       can_run_motors_(false), // ★ 追加: can_run_motors_ を false で初期化
+      pulse_signals_started_(false), // ★ 追加: パルス信号開始フラグを false で初期化
       logger_(logger),
       lastCommandTime_(0), // Initialize lastCommandTime_
       lastNonZeroCommandTime_(0), // Initialize lastNonZeroCommandTime_
-      isMotorActive_(false), // Initialize isMotorActive_      currentLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),  // 待機状態で1100μs
+      isMotorActive_(false), // Initialize isMotorActive_currentLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),  // 待機状態で1100μs
       currentRightPulse_(DEFAULT_ESC_PULSE_STOP_US), // 待機状態で1100μs
       targetLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),   // 待機状態で1100μs
       targetRightPulse_(DEFAULT_ESC_PULSE_STOP_US),  // 待機状態で1100μs
@@ -27,14 +28,14 @@ MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin,
     // Initialization, if any, beyond attaching pins
 }
 
-void MotorController::attach() {    leftMotor_.attach(left_motor_pin_);
+void MotorController::attach() {
+    leftMotor_.attach(left_motor_pin_);
     leftMotorReverse_.attach(left_motor_reverse_pin_);
     rightMotor_.attach(right_motor_pin_);
-    rightMotorReverse_.attach(right_motor_reverse_pin_);    // Set motors to stop state (1100μs) before calibration, reverse signals OFF
-    leftMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
-    leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
-    rightMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
-    rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
+    rightMotorReverse_.attach(right_motor_reverse_pin_);
+
+    // ★ 変更: 起動時はパルス信号を送信しない（Servoオブジェクトのアタッチのみ）
+    // パルス信号は startPulseSignals() が呼ばれてから開始する
     currentLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
     currentRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
     targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
@@ -42,13 +43,32 @@ void MotorController::attach() {    leftMotor_.attach(left_motor_pin_);
     currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
     currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
     targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
-    targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;    lastCommandTime_ = millis(); // Initialize on attach
-    logger_.info("MotorController: ESCs attached and set to standby (1100μs), reverse signals OFF.");
+    targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
+
+    lastCommandTime_ = millis(); // Initialize on attach
+    logger_.info("MotorController: Servos attached. Pulse signals will start when Start button is pressed.");
+}
+
+// ★ 追加: パルス信号開始メソッド
+void MotorController::startPulseSignals() {
+    if (!pulse_signals_started_) {
+        // Set motors to stop state (1100μs) and reverse signals OFF
+        leftMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
+        leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
+        rightMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
+        rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
+        
+        pulse_signals_started_ = true;
+        logger_.info("MotorController: Pulse signals started. ESCs set to standby (1100μs), reverse signals OFF.");
+    }
 }
 
 // Implementation matches header declaration (with default arguments)
 void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint16_t neutral_pulse) {
-    logger_.info("MotorController: Starting ESC calibration sequence...");    // Step 1: Sending MAX pulse
+    // ★ 追加: キャリブレーション開始時にパルス信号を開始
+    startPulseSignals();
+    
+    logger_.info("MotorController: Starting ESC calibration sequence...");// Step 1: Sending MAX pulse
     logger_.debugf("Step 1: Sending MAX pulse (%dus).", max_pulse);
     leftMotor_.writeMicroseconds(max_pulse);
     leftMotorReverse_.writeMicroseconds(max_pulse);
@@ -184,6 +204,12 @@ void MotorController::drive(float x_val, float y_val, float max_joystick_displac
 }
 
 void MotorController::stopMotors() {
+    // ★ 追加: パルス信号が開始されていない場合は何もしない
+    if (!pulse_signals_started_) {
+        logger_.warn("MotorController: stopMotors called but pulse signals not started. Ignoring.");
+        return;
+    }
+    
     logger_.info("MotorController: Stopping motors (setting targets and current to neutral/OFF).");
     targetLeftPulse_ = esc_pulse_stop_us_;
     targetRightPulse_ = esc_pulse_stop_us_;
@@ -204,6 +230,12 @@ void MotorController::stopMotors() {
 }
 
 void MotorController::setRawPulse(int left_pulse, int right_pulse) {
+    // ★ 追加: パルス信号が開始されていない場合は何もしない
+    if (!pulse_signals_started_) {
+        logger_.warn("MotorController: setRawPulse called but pulse signals not started. Ignoring.");
+        return;
+    }
+    
     // This method bypasses smoothing and sets targets directly, then updates current pulses.
     // For the new system, we assume positive values are forward, negative are reverse
     if (left_pulse >= esc_pulse_stop_us_) {
@@ -242,7 +274,13 @@ void MotorController::setRawPulse(int left_pulse, int right_pulse) {
     // logger_.debugf("MotorController: Raw pulse set L:%d R:%d", currentLeftPulse_, currentRightPulse_);
 }
 
-void MotorController::update() {    // Check for command timeout
+void MotorController::update() {
+    // ★ 追加: パルス信号が開始されていない場合は何もしない
+    if (!pulse_signals_started_) {
+        return;
+    }
+    
+    // Check for command timeout
     if (millis() - lastCommandTime_ > COMMAND_TIMEOUT_MS) {
         if (targetLeftPulse_ != esc_pulse_stop_us_ || targetRightPulse_ != esc_pulse_stop_us_ || 
             targetLeftReversePulse_ != REVERSE_SIGNAL_OFF_US || targetRightReversePulse_ != REVERSE_SIGNAL_OFF_US) {
