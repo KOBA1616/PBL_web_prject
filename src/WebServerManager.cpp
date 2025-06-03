@@ -66,19 +66,19 @@ void WebServerManager::handleControl() {
         return;
     }
 
-    logger_.infof("[Network] /control - Action: %s", action);
-
-    if (strcmp(action, "start") == 0) {
+    logger_.infof("[Network] /control - Action: %s", action);    if (strcmp(action, "start") == 0) {
         if (!motorController_.isCalibrated()) {
             logger_.info("WebServer: Received start command, initiating ESC calibration.");
             motorController_.calibrateESCs(); // This will set motors to neutral after calibration
+            motorController_.setCanRunMotors(true); // Enable motor driving after calibration
             responseDoc["status"] = "ESCs calibrated. Motors neutral.";
             responseDoc["calibrated"] = true;
             logger_.info("WebServer: ESCs calibrated. Motors neutral.");
         } else {
-            responseDoc["status"] = "ESCs already calibrated.";
+            motorController_.setCanRunMotors(true); // Re-enable motor driving if already calibrated
+            responseDoc["status"] = "ESCs already calibrated. Motors enabled.";
             responseDoc["calibrated"] = true;
-            logger_.info("WebServer: Received start command, but ESCs already calibrated.");
+            logger_.info("WebServer: Received start command, but ESCs already calibrated. Motors re-enabled.");
         }
     } else if (strcmp(action, "stop") == 0) {
         logger_.info("WebServer: Received stop command.");

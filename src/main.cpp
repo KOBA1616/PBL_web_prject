@@ -11,14 +11,19 @@ const char *AP_PASSWORD = "PBL_pass";
 
 // GPIO definitions for motors (passed to MotorController)
 const int LEFT_MOTOR_PIN = 0;
-const int RIGHT_MOTOR_PIN = 1;
+const int LEFT_MOTOR_reverse_PIN = 1;
+const int RIGHT_MOTOR_PIN = 3;
+const int RIGHT_MOTOR_reverse_PIN = 4;
+
+// LED pin definition (Pico W built-in LED)
+const int LED_PIN = LED_BUILTIN; // Built-in LED on Pico W
 
 // Create Logger instance (global or passed around)
 // For simplicity, let's make it global here, targeting Serial
 Logger logger(Serial, Logger::LOG_LEVEL_INFO); // Default to INFO level
 
 // Create MotorController instance
-MotorController motorController(LEFT_MOTOR_PIN, RIGHT_MOTOR_PIN, logger); // Pass logger
+MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN, logger); // Pass all pins and logger
 
 // Create WebServerManager instance, passing the motorController
 // WebServerManager webServerManager(motorController); // Will need to pass logger too
@@ -26,39 +31,24 @@ WebServerManager webServerManager(motorController, logger); // Updated construct
 
 void setup() {
     Serial.begin(115200);
+    
+    // LED設定：電源投入時に点灯
+    pinMode(LED_PIN, OUTPUT);
+    digitalWrite(LED_PIN, HIGH); // LED点灯
+    
     // シリアルポートが開くまで少し待つ (特にネイティブUSBの場合)
     while (!Serial && millis() < 5000) {
         delay(100);
     }
     Serial.println("Serial Test: Setup complete. Minimal functions.");
-
-    logger.logSystemBooting();
-    // logger.logLittleFSInit();
     
-    // if (!LittleFS.begin()) {
-    //     logger.logLittleFSMountResult(false);
-    //     while (true) { delay(1000); }
-    // }
-    // logger.logLittleFSMountResult(true);
-
-    // Optional: Check if index.html exists for debugging during setup
-    // This check can also be part of WebServerManager or done here for early diagnostics
-    // bool indexExists = LittleFS.exists("/index.html");
-    // if (indexExists) {
-    //     File f = LittleFS.open("/index.html", "r");
-    //     if (f) {
-    //         logger.logIndexFileStatus(true, true, f.size());
-    //         f.close();
-    //     } else {
-    //         logger.logIndexFileStatus(true, false);
-    //     }
-    // } else {
-    //     logger.logIndexFileStatus(false, false);
-    // }
-
+    logger.logSystemBooting();
+    logger.info("Power LED turned ON - System powered up successfully.");
     logger.logMotorControllerInit();
     motorController.attach(); // Attach should also use logger if it has messages
-    // motorController.calibrateESCs(); // Calibration moved to start command
+    
+    // ESCキャリブレーションは手動実行のみ（自動実行しない）
+    logger.info("Motor controller attached. ESC calibration must be started manually via web interface.");
 
     logger.logAPInit();
     WiFi.mode(WIFI_AP);
@@ -77,7 +67,35 @@ void setup() {
 void loop() {
     webServerManager.handleClient();
     motorController.update(); // Add call to motor controller update for smoothing
+      // LED status indication based on system state
+    static unsigned long lastLedUpdate = 0; // Initialize to 0 to allow immediate first update
+    static bool ledState = true; // Start with LED on
+    static bool firstRun = true; // Flag to handle first run
+    unsigned long currentTime = millis();
+    
+    // On first run, ensure LED is on and set proper timer
+    if (firstRun) {
+        digitalWrite(LED_PIN, HIGH);
+        ledState = true;
+        lastLedUpdate = currentTime;
+        firstRun = false;
+    }
+    
+    if (motorController.isCalibrated()) {
+        // Calibrated: Solid LED (always on)
+        if (!ledState) {
+            digitalWrite(LED_PIN, HIGH);
+            ledState = true;
+        }
+    } else {
+        // Not calibrated: Slow blink (1Hz - on for 500ms, off for 500ms)
+        if (currentTime - lastLedUpdate >= 500) {
+            ledState = !ledState;
+            digitalWrite(LED_PIN, ledState ? HIGH : LOW);
+            lastLedUpdate = currentTime;
+        }
+    }
+    
     // Serial.println("Serial Test: Pico W is alive in minimal mode!"); // Comment out for potentially better performance
     // delay(1000); // Comment out or significantly reduce for better server responsiveness
-    delay(10); // Optional: small delay to prevent tight loop if necessary, but often not needed
 }

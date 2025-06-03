@@ -18,7 +18,8 @@ const char index_html[] PROGMEM = R"HTML(
             padding: 5px;
             box-sizing: border-box;
             min-height: 100vh;
-            justify-content: space-between; /* Push controls to bottom */
+            /* justify-content: space-between; */ /* Push controls to bottom - Original */
+            justify-content: flex-start; /* Align items from the top */
             overflow: hidden;
             -webkit-touch-callout: none;
             -webkit-user-select: none;
@@ -28,14 +29,16 @@ const char index_html[] PROGMEM = R"HTML(
             user-select: none;
         }
         .action-buttons {
-            margin-top: 5px; /* Reduced margin-top to narrow space with status_display */
-            /* margin-bottom: 10px; */ 
+            margin-top: 10px; /* Add space above buttons */
             display: flex;
             flex-direction: column; /* Buttons stacked vertically */
             align-items: center; /* Center buttons in the column */
             gap: 15px; /* Increased gap for larger buttons */
             flex-wrap: wrap;
             justify-content: center;
+            margin-bottom: 20px; /* Add space below buttons, before joystick */
+            position: relative; /* Keep for potential future layering, though z-index might not be needed now */
+            /* z-index: 10; */ /* May not be needed if not overlapping */
         }
         .action-button {
             background-color: #007BFF;
@@ -55,6 +58,11 @@ const char index_html[] PROGMEM = R"HTML(
         .action-button:hover {
             background-color: #0056b3;
         }
+        #start { /* Style for the Start Calibration button */
+            padding: 30px 60px; /* Match stop-button size */
+            font-size: 24px;    /* Match stop-button size */
+            width: auto;        /* Match stop-button size */
+        }
         .stop-button {
             background-color: #F44336; /* Red for stop */
             padding: 30px 60px; /* Double the padding of normal action-button */
@@ -72,11 +80,8 @@ const char index_html[] PROGMEM = R"HTML(
             align-items: center;
             width: 100%;
             margin-bottom: 20px; 
-            /* Estimate button height (padding + font size + border) and add margin */
-            /* Approx button height: (15px*2 + 18px) + (30px*2 + 24px) = 48px + 84px = 132px for two buttons */
-            /* Add gap: 15px. Total ~147px. */
-            /* Moving joystick up by roughly two button heights + gap */
-            margin-top: -150px; /* Adjust this value to move joystick up */ 
+            position: relative; 
+            /* z-index: 5; */ /* May not be needed if not overlapping */
         }
         #joystick-base {
             width: 300px; /* Restored original size (double of the previous 150px) */
@@ -87,13 +92,13 @@ const char index_html[] PROGMEM = R"HTML(
             box-shadow: 0 0 10px rgba(0,0,0,0.2);
         }
         #joystick-handle {
-            width: 75px; /* Halved size from 150px */
-            height: 75px; /* Halved size from 150px */
+            width: 112.5px; /* Increased size 75px * 1.5 */
+            height: 112.5px; /* Increased size 75px * 1.5 */
             background-color: #555555; 
             border-radius: 50%;
             position: absolute;
-            top: 112.5px; /* Adjusted for new handle size: (300/2) - (75/2) */
-            left: 112.5px; /* Adjusted for new handle size: (300/2) - (75/2) */
+            top: 93.75px; /* Adjusted for new handle size: (300/2) - (112.5/2) */
+            left: 93.75px; /* Adjusted for new handle size: (300/2) - (112.5/2) */
             cursor: grab;
             box-shadow: inset 0 0 5px rgba(0,0,0,0.3);
         }
@@ -112,23 +117,69 @@ const char index_html[] PROGMEM = R"HTML(
         button:hover { background-color: #45a049; }
         #status_display {
             margin-top: 10px;
-            margin-bottom: 5px; /* Halved margin to bring closer to buttons */
-            padding: 10px; /* Increased padding */
+            margin-bottom: 0px; /* ボタンコンテナのmargin-topで調整 */
+            padding: 10px;
             background-color: #e0e0e0;
             border-radius: 5px;
-            min-height: 24px; /* Ensure it's visible even when empty */
+            min-height: 24px; /* コンテンツ自体の最小の高さ。パディング込みで要素全体の最小高さは44px */
             font-weight: bold;
-            text-align: center; /* Center text */
-            width: 90%; /* Take more width */
-            max-width: 400px; /* Max width */
+            text-align: center;
+            width: 100%;       /* 親要素の幅全体を使おうとする */
+            max-width: 400px;  /* ただし、最大幅は400pxに制限 */
+            box-sizing: border-box; /* paddingとborderをwidth/height計算に含める */
+            /* margin-left: auto; margin-right: auto; は親(body)のflex align-items:centerで中央寄せされる */
         }
     </style>
 </head>
 <body>
+    <!--
+    現在のHTMLレイアウト図 (CSSによる配置を考慮):
+
+    +-----------------------------------------------------+
+    |                 #status_display                     |
+    |           (ステータス通知エリア)                    |
+    +-----------------------------------------------------+
+    |                        (gap)                        |
+    +-----------------------------------------------------+
+    |            .action-buttons (ボタンコンテナ)         |
+    |                                                     |
+    |                  +---------------+                  |
+    |                  |     START     | (#start)         |
+    |                  +---------------+                  |
+    |                        (gap)                        |
+    |                  +---------------+                  |
+    |                  |      STOP     | (#stop)          |
+    |                  +---------------+                  |
+    |                                                     |
+    +-----------------------------------------------------+
+    |                        (gap)                        |
+    +-----------------------------------------------------+
+    |                 .controls (操作エリア)              |
+    |                                                     |
+    |              +---------------------+                |
+    |              |   #joystick-base    |                |
+    |              |                     |                |
+    |              |   +---------------+   |                |
+    |              |   | #joystick-handle|   |                |
+    |              |   +---------------+   |                |
+    |              |                     |                |
+    |              +---------------------+                |
+    |                                                     |
+    +-----------------------------------------------------+
+
+    主要な配置のポイント:
+    - body: flexコンテナ、縦方向 (column)、要素は中央揃え (align-items: center)。
+            justify-content: flex-start で要素を上から順に配置。
+    - #status_display: 最上部に配置。
+    - .action-buttons: status_display の下に配置。ボタンは縦積み。
+                       適切なマージンで上下の要素との間隔を確保。
+    - .controls: .action-buttons の下に配置。
+                 適切なマージンで上の要素との間隔を確保。
+    -->
     <div id="status_display">Waiting for connection...</div>
     <div class="action-buttons">
-        <button class="action-button" id="start">Start Calibration</button>
-        <button class="action-button stop-button" id="stop">Stop Motors</button>
+        <button class="action-button" id="start">START</button>
+        <button class="action-button stop-button" id="stop">STOP</button>
     </div>
 
     <div class="controls"> <!-- Joystick will be pushed towards bottom by body's justify-content: space-between -->
@@ -146,10 +197,8 @@ const char index_html[] PROGMEM = R"HTML(
 
         let isDragging = false;
         let joystickCenterX, joystickCenterY;
-        let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2; // Correct calculation
-
-        let lastSentTime = 0;
-        const sendInterval = 100; // Milliseconds
+        let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2; // Correct calculation        let lastSentTime = 0;
+        const sendInterval = 50; // Milliseconds (increased frequency for smoother control)
 
         function updateStatus(message) {
             statusDisplay.textContent = message;
@@ -180,21 +229,32 @@ const char index_html[] PROGMEM = R"HTML(
             })
             .then(data => {
                 console.log('Success:', data);
-                if (data && data.status) {
-                    updateStatus(data.status); // Update status with server response
+                if (command === 'joystick') {
+                    // Check if joystick is at origin
+                    if (body.x === 0 && body.y === 0) {
+                        updateStatus('Standby'); // Changed from '待機中'
+                    } else if (data && data.status) {
+                        updateStatus(data.status); // Update status with server response
+                    }
+                } else if (data && data.status) {
+                    updateStatus(data.status); // Update status with server response for non-joystick commands
                 } else if (command !== 'joystick') { // Avoid clearing status for joystick if no specific status
                     updateStatus(command + ' command sent, no specific status.');
                 }
                 // Update UI based on calibration status if provided
                 if (typeof data.calibrated !== 'undefined') {
+                    const joystickBaseElement = document.getElementById('joystick-base'); // Use joystick-base or its container
+                    const stopButtonElement = document.getElementById('stop');
+                    const startButtonElement = document.getElementById('start');
+
                     if (data.calibrated) {
-                        document.getElementById('joystick_container').style.opacity = 1;
-                        document.getElementById('stop_button').disabled = false;
-                        document.getElementById('start_button').disabled = true;
+                        if (joystickBaseElement) joystickBaseElement.style.opacity = 1;
+                        if (stopButtonElement) stopButtonElement.disabled = false;
+                        if (startButtonElement) startButtonElement.disabled = true;
                     } else {
-                        document.getElementById('joystick_container').style.opacity = 0.5;
-                        document.getElementById('stop_button').disabled = true;
-                        document.getElementById('start_button').disabled = false;
+                        if (joystickBaseElement) joystickBaseElement.style.opacity = 0.5;
+                        if (stopButtonElement) stopButtonElement.disabled = true;
+                        if (startButtonElement) startButtonElement.disabled = false;
                     }
                 }
             })
@@ -202,9 +262,13 @@ const char index_html[] PROGMEM = R"HTML(
                 console.error('Error:', error);
                 updateStatus(`Error: ${error.message}`); // Update status with error
                 // Potentially revert UI to a safe state, e.g., disable joystick if error indicates not calibrated
-                document.getElementById('joystick_container').style.opacity = 0.5;
-                document.getElementById('stop_button').disabled = true;
-                document.getElementById('start_button').disabled = false; // Allow trying to start again
+                const joystickBaseElement = document.getElementById('joystick-base');
+                const stopButtonElement = document.getElementById('stop');
+                const startButtonElement = document.getElementById('start');
+
+                if (joystickBaseElement) joystickBaseElement.style.opacity = 0.5;
+                if (stopButtonElement) stopButtonElement.disabled = true;
+                if (startButtonElement) startButtonElement.disabled = false; // Allow trying to start again
             });
         }
 
@@ -277,10 +341,15 @@ const char index_html[] PROGMEM = R"HTML(
 
         // Initial state: disable joystick and stop button until calibrated
         document.addEventListener('DOMContentLoaded', (event) => {
-            document.getElementById('joystick_container').style.opacity = 0.5;
-            document.getElementById('stop_button').disabled = true;
-            document.getElementById('start_button').disabled = false;
-            document.getElementById('status_display').textContent = 'Ready. Press Start to calibrate ESCs.';
+            const joystickBaseElement = document.getElementById('joystick-base');
+            const stopButtonElement = document.getElementById('stop');
+            const startButtonElement = document.getElementById('start');
+            const statusDisplayElement = document.getElementById('status_display');
+
+            if (joystickBaseElement) joystickBaseElement.style.opacity = 0.5;
+            if (stopButtonElement) stopButtonElement.disabled = true;
+            if (startButtonElement) startButtonElement.disabled = false;
+            if (statusDisplayElement) statusDisplayElement.textContent = 'Ready. Press Start to calibrate ESCs.';
         });
 
         // Initial status update
