@@ -71,21 +71,23 @@ void WebServerManager::handleControl() {
             logger_.info("WebServer: Received start command, initiating ESC calibration.");
             motorController_.calibrateESCs(); // This will set motors to neutral after calibration
             motorController_.setCanRunMotors(true); // Enable motor driving after calibration
-            responseDoc["status"] = "ESCs calibrated. Motors neutral.";
+            responseDoc["status"] = "ESCs calibrated. Motors enabled.";
             responseDoc["calibrated"] = true;
-            logger_.info("WebServer: ESCs calibrated. Motors neutral.");
+            responseDoc["motors_enabled"] = true;
+            logger_.info("WebServer: ESCs calibrated. Motors enabled.");
         } else {
             motorController_.setCanRunMotors(true); // Re-enable motor driving if already calibrated
-            responseDoc["status"] = "ESCs already calibrated. Motors enabled.";
+            responseDoc["status"] = "ESCs already calibrated. Motors re-enabled.";
             responseDoc["calibrated"] = true;
+            responseDoc["motors_enabled"] = true;
             logger_.info("WebServer: Received start command, but ESCs already calibrated. Motors re-enabled.");
-        }
-    } else if (strcmp(action, "stop") == 0) {
+        }    } else if (strcmp(action, "stop") == 0) {
         logger_.info("WebServer: Received stop command.");
         motorController_.stopMotors(); // Corrected method name
-        responseDoc["status"] = "Motors stopped.";
+        responseDoc["status"] = "Motors stopped. Press Start to re-enable.";
         responseDoc["calibrated"] = motorController_.isCalibrated(); // Keep calibrated state
-        logger_.info("WebServer: Motors stopped by command."); // Changed from logMotorStateChange
+        responseDoc["motors_enabled"] = false; // Motors disabled until restart
+        logger_.info("WebServer: Motors stopped by command. UI disabled until restart."); // Changed from logMotorStateChange
     } else if (strcmp(action, "joystick") == 0) { // Changed "control" to "joystick"
         if (!motorController_.isCalibrated()) {
             responseDoc["status"] = "Error: ESCs not calibrated. Please press Start.";
@@ -93,30 +95,30 @@ void WebServerManager::handleControl() {
             responseDoc["calibrated"] = false;
             httpStatusCode = 400; // Bad Request
             logger_.warn("WebServer: Control command received before ESC calibration.");
-            motorController_.stopMotors(); // Corrected method name & ensure motors are stopped
-        } else {
+            motorController_.stopMotors(); // Corrected method name & ensure motors are stopped        } else {
             if (doc.containsKey("x") && doc.containsKey("y")) {
                 int x = doc["x"];
                 int y = doc["y"];
                 float max_d = doc.containsKey("max_d") ? doc["max_d"].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
                 logger_.debugf("WebServer: Received joystick command: x=%d, y=%d, max_d=%.2f", x, y, max_d);
                 motorController_.drive(x, y, max_d);
-                responseDoc["status"] = "Motors running.";
+                responseDoc["status"] = "Joystick input received.";
                 responseDoc["calibrated"] = true;
-                // logger_.info("WebServer: Motors potentially active via control."); // Changed from logMotorStateChange
-            } else {
-                responseDoc["status"] = "Error: Missing x/y for control.";
+                responseDoc["motors_enabled"] = true;
+                // logger_.info("WebServer: Motors potentially active via control."); // Changed from logMotorStateChange            } else {
+                responseDoc["status"] = "Error: Missing x/y for joystick control.";
                 responseDoc["error"] = true;
                 responseDoc["calibrated"] = motorController_.isCalibrated();
+                responseDoc["motors_enabled"] = false;
                 httpStatusCode = 400;
                 logger_.warn("WebServer: Control command missing x/y data.");
                 motorController_.stopMotors(); // Corrected method name
             }
-        }
-    } else {
+        }    } else {
         responseDoc["status"] = "Unknown action: " + String(action);
         responseDoc["error"] = true;
         responseDoc["calibrated"] = motorController_.isCalibrated();
+        responseDoc["motors_enabled"] = false;
         httpStatusCode = 400;
         logger_.warnf("WebServer: Received unknown action: %s", action);
         motorController_.stopMotors(); // Corrected method name & stop motors on unknown action

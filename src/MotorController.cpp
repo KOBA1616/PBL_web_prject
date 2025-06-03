@@ -7,15 +7,16 @@
 
 MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin, Logger& logger)
     : left_motor_pin_(left_motor_pin), left_motor_reverse_pin_(left_motor_reverse_pin),
-      right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin),      calibrated_(false),
-      can_run_motors_(false), // ★ 追加: can_run_motors_ を false で初期化      logger_(logger),
+      right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin),
+      calibrated_(false),
+      can_run_motors_(false), // ★ 追加: can_run_motors_ を false で初期化
+      logger_(logger),
       lastCommandTime_(0), // Initialize lastCommandTime_
       lastNonZeroCommandTime_(0), // Initialize lastNonZeroCommandTime_
-      isMotorActive_(false), // Initialize isMotorActive_
-      currentLeftPulse_(DEFAULT_ESC_PULSE_STANDBY_US),  // 待機状態で1100μs
-      currentRightPulse_(DEFAULT_ESC_PULSE_STANDBY_US), // 待機状態で1100μs
-      targetLeftPulse_(DEFAULT_ESC_PULSE_STANDBY_US),   // 待機状態で1100μs
-      targetRightPulse_(DEFAULT_ESC_PULSE_STANDBY_US),  // 待機状態で1100μs
+      isMotorActive_(false), // Initialize isMotorActive_      currentLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),  // 待機状態で1100μs
+      currentRightPulse_(DEFAULT_ESC_PULSE_STOP_US), // 待機状態で1100μs
+      targetLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),   // 待機状態で1100μs
+      targetRightPulse_(DEFAULT_ESC_PULSE_STOP_US),  // 待機状態で1100μs
       currentLeftReversePulse_(REVERSE_SIGNAL_OFF_US),
       currentRightReversePulse_(REVERSE_SIGNAL_OFF_US),
       targetLeftReversePulse_(REVERSE_SIGNAL_OFF_US),
@@ -29,15 +30,15 @@ MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin,
 void MotorController::attach() {    leftMotor_.attach(left_motor_pin_);
     leftMotorReverse_.attach(left_motor_reverse_pin_);
     rightMotor_.attach(right_motor_pin_);
-    rightMotorReverse_.attach(right_motor_reverse_pin_);
-    // Set motors to standby state (1100μs) before calibration, reverse signals OFF
-    leftMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STANDBY_US);
+    rightMotorReverse_.attach(right_motor_reverse_pin_);    // Set motors to stop state (1100μs) before calibration, reverse signals OFF
+    leftMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
     leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
-    rightMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STANDBY_US);
-    rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);    currentLeftPulse_ = DEFAULT_ESC_PULSE_STANDBY_US;
-    currentRightPulse_ = DEFAULT_ESC_PULSE_STANDBY_US;
-    targetLeftPulse_ = DEFAULT_ESC_PULSE_STANDBY_US;
-    targetRightPulse_ = DEFAULT_ESC_PULSE_STANDBY_US;
+    rightMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
+    rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
+    currentLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+    currentRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+    targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+    targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
     currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
     currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
     targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;

@@ -160,16 +160,19 @@
                     statusDisplay.textContent = data.status;
                 } else {
                     statusDisplay.textContent = 'Command sent, no specific status.';
-                }
-                // Update UI based on calibration status if provided
-                if (typeof data.calibrated !== 'undefined') {
-                    if (data.calibrated) {
+                }                // Update UI based on calibration status and motor enable status
+                if (typeof data.calibrated !== 'undefined' || typeof data.motors_enabled !== 'undefined') {
+                    const isCalibrated = data.calibrated || false;
+                    const motorsEnabled = data.motors_enabled || false;
+                    
+                    // Joystick should be enabled only if motors are enabled
+                    if (motorsEnabled && isCalibrated) {
                         document.getElementById('joystick_container').style.opacity = 1;
                         document.getElementById('stop_button').disabled = false;
                         document.getElementById('start_button').disabled = true;
                     } else {
                         document.getElementById('joystick_container').style.opacity = 0.5;
-                        document.getElementById('stop_button').disabled = true;
+                        document.getElementById('stop_button').disabled = !isCalibrated; // Enable stop only if calibrated
                         document.getElementById('start_button').disabled = false;
                     }
                 }

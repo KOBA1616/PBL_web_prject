@@ -20,7 +20,7 @@ const int LED_PIN = LED_BUILTIN; // Built-in LED on Pico W
 
 // Create Logger instance (global or passed around)
 // For simplicity, let's make it global here, targeting Serial
-Logger logger(Serial, Logger::LOG_LEVEL_INFO); // Default to INFO level
+Logger logger(Serial, Logger::LOG_LEVEL_DEBUG); // Changed to DEBUG level for detailed monitoring
 
 // Create MotorController instance
 MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN, logger); // Pass all pins and logger
