@@ -1,13 +1,14 @@
-// filepath: c:\Users\ichirou\Documents\PlatformIO\Projects\PBL_web_prject\src\html_content.cpp
-// filepath: c:/Users/ichirou/Documents/PlatformIO/Projects/PBL_web_prject/src/html_content.cpp
 #include "html_content.h"
+
+// デバッグ用：必要最小限のジョイスティック機能のみ
+// 段階的にコメントアウトを外してテストする
 
 const char index_html[] PROGMEM = R"HTML(
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Pico W Web Server</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Pico W - Minimal Debug</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -15,717 +16,434 @@ const char index_html[] PROGMEM = R"HTML(
             flex-direction: column;
             align-items: center;
             background-color: #f0f0f0;
-            padding: 5px;
-            box-sizing: border-box;
-            min-height: 100vh;
-            /* justify-content: space-between; */ /* Push controls to bottom - Original */
-            justify-content: flex-start; /* Align items from the top */
-            overflow: hidden;
-            -webkit-touch-callout: none;
-            -webkit-user-select: none;
-            -khtml-user-select: none;
-            -moz-user-select: none;
-            -ms-user-select: none;
-            user-select: none;
+            padding: 20px;
         }
-        .action-buttons {
-            margin-top: 10px; /* Add space above buttons */
-            display: flex;
-            flex-direction: column; /* Buttons stacked vertically */
-            align-items: center; /* Center buttons in the column */
-            gap: 15px; /* Increased gap for larger buttons */
-            flex-wrap: wrap;
-            justify-content: center;
-            margin-bottom: 20px; /* Add space below buttons, before joystick */
-            position: relative; /* Keep for potential future layering, though z-index might not be needed now */
-            /* z-index: 10; */ /* May not be needed if not overlapping */
-        }
-        .action-button {
-            background-color: #007BFF;
-            border: none;
-            color: white;
-            padding: 15px 30px; 
+        
+        #status {
+            font-size: 18px;
+            font-weight: bold;
+            margin: 20px;
+            padding: 10px;
+            background: #fff;
+            border-radius: 4px;
             text-align: center;
-            text-decoration: none;
-            display: inline-block;
-            font-size: 18px; 
-            cursor: pointer;
+            min-width: 300px;
+        }
+        
+        .control-panel {
+            background: #fff;
+            padding: 20px;
             border-radius: 8px;
+            margin: 10px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            transition: background-color 0.3s ease;
-            width: 200px; /* Fixed width for buttons */
         }
-        .action-button:hover {
-            background-color: #0056b3;
+        
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 16px;
         }
-        #start { /* Style for the Start Calibration button */
-            padding: 30px 60px; /* Match stop-button size */
-            font-size: 24px;    /* Match stop-button size */
-            width: auto;        /* Match stop-button size */
-        }
-        .stop-button {
-            background-color: #F44336; /* Red for stop */
-            padding: 30px 60px; /* Double the padding of normal action-button */
-            font-size: 24px; /* Larger font for stop button */
-            width: auto; /* Auto width for stop button or a larger fixed one if preferred */
-        }
-        .stop-button:hover {
-            background-color: #c33025;
-        }
-
-        /* Joystick styles */
-        .controls { 
-            display: flex; 
-            justify-content: center;
-            align-items: center;
-            width: 100%;
-            margin-bottom: 20px; 
-            position: relative; 
-            /* z-index: 5; */ /* May not be needed if not overlapping */
-        }
+        
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        
         #joystick-base {
-            width: 300px; /* Restored original size (double of the previous 150px) */
-            height: 300px; /* Restored original size */
-            background-color: #cccccc; 
+            width: 200px;
+            height: 200px;
+            background: #ddd;
             border-radius: 50%;
             position: relative;
-            box-shadow: 0 0 10px rgba(0,0,0,0.2);
+            margin: 20px auto;
+            border: 3px solid #999;
+            cursor: pointer;
         }
+        
         #joystick-handle {
-            width: 112.5px; /* Increased size 75px * 1.5 */
-            height: 112.5px; /* Increased size 75px * 1.5 */
-            background-color: #555555; 
+            width: 50px;
+            height: 50px;
+            background: #333;
             border-radius: 50%;
             position: absolute;
-            top: 93.75px; /* Adjusted for new handle size: (300/2) - (112.5/2) */
-            left: 93.75px; /* Adjusted for new handle size: (300/2) - (112.5/2) */
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
             cursor: grab;
-            box-shadow: inset 0 0 5px rgba(0,0,0,0.3);
         }
-        .button-container { margin-bottom: 20px; }
-        button {
-            padding: 15px 30px;
-            font-size: 18px;
-            margin: 5px;
-            cursor: pointer;
-            border: none;
-            border-radius: 5px;
-            background-color: #4CAF50;
-            color: white;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
-        }
-        button:hover { background-color: #45a049; }
-        #status_display {
-            margin-top: 10px;
-            margin-bottom: 0px; /* ボタンコンテナのmargin-topで調整 */
+        
+        .coords-display {
+            font-family: monospace;
+            background: #f8f9fa;
             padding: 10px;
-            background-color: #e0e0e0;
-            border-radius: 5px;
-            min-height: 24px; /* コンテンツ自体の最小の高さ。パディング込みで要素全体の最小高さは44px */
-            font-weight: bold;
-            text-align: center;
-            width: 100%;       /* 親要素の幅全体を使おうとする */
-            max-width: 400px;  /* ただし、最大幅は400pxに制限 */
-            box-sizing: border-box; /* paddingとborderをwidth/height計算に含める */
-            /* margin-left: auto; margin-right: auto; は親(body)のflex align-items:centerで中央寄せされる */
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        
+        #debug-log {
+            background: #1a1a1a;
+            color: #00ff00;
+            padding: 10px;
+            border-radius: 4px;
+            height: 150px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+            white-space: pre-wrap;
         }
     </style>
 </head>
 <body>
-    <!--
-    現在のHTMLレイアウト図 (CSSによる配置を考慮):
-
-    +-----------------------------------------------------+
-    |                 #status_display                     |
-    |           (ステータス通知エリア)                    |
-    +-----------------------------------------------------+
-    |                        (gap)                        |
-    +-----------------------------------------------------+
-    |            .action-buttons (ボタンコンテナ)         |
-    |                                                     |
-    |                  +---------------+                  |
-    |                  |     START     | (#start)         |
-    |                  +---------------+                  |
-    |                        (gap)                        |
-    |                  +---------------+                  |
-    |                  |      STOP     | (#stop)          |
-    |                  +---------------+                  |
-    |                                                     |
-    +-----------------------------------------------------+
-    |                        (gap)                        |
-    +-----------------------------------------------------+
-    |                 .controls (操作エリア)              |
-    |                                                     |
-    |              +---------------------+                |
-    |              |   #joystick-base    |                |
-    |              |                     |                |
-    |              |   +---------------+   |                |
-    |              |   | #joystick-handle|   |                |
-    |              |   +---------------+   |                |
-    |              |                     |                |
-    |              +---------------------+                |
-    |                                                     |
-    +-----------------------------------------------------+
-
-    主要な配置のポイント:
-    - body: flexコンテナ、縦方向 (column)、要素は中央揃え (align-items: center)。
-            justify-content: flex-start で要素を上から順に配置。
-    - #status_display: 最上部に配置。
-    - .action-buttons: status_display の下に配置。ボタンは縦積み。
-                       適切なマージンで上下の要素との間隔を確保。
-    - .controls: .action-buttons の下に配置。
-                 適切なマージンで上の要素との間隔を確保。
-    -->
-    <div id="status_display">Waiting for connection...</div>
-    <div class="action-buttons">
-        <button class="action-button" id="start">START</button>
-        <button class="action-button stop-button" id="stop">STOP</button>
+    <h1>🔧 Pico W - 最小限デバッグ</h1>
+    
+    <div id="status">ジョイスティック初期化中...</div>
+    
+    <!-- 基本コントロール -->
+    <div class="control-panel">
+        <h3>基本制御</h3>
+        <button id="ping-btn">サーバー接続テスト</button>
+        <button id="start-btn">START (較正)</button>
+        <button id="stop-btn">STOP</button>
     </div>
-
-    <div class="controls"> <!-- Joystick will be pushed towards bottom by body's justify-content: space-between -->
+    
+    <!-- ジョイスティック -->
+    <div class="control-panel">
+        <h3>ジョイスティック (クリックでテスト)</h3>
         <div id="joystick-base">
             <div id="joystick-handle"></div>
         </div>
+        <div class="coords-display">
+            <div>生座標: <span id="raw-coords">(0, 0)</span></div>
+            <div>正規化: <span id="norm-coords">(0.00, 0.00)</span></div>
+            <div>送信状態: <span id="send-status">待機中</span></div>
+        </div>
+    </div>
+    
+    <!-- デバッグログ -->
+    <div class="control-panel">
+        <h3>デバッグログ</h3>
+        <div id="debug-log">ジョイスティックシステム起動中...\n</div>
+        <button onclick="clearLog()">クリア</button>
     </div>
 
     <script>
+        // === グローバル変数 ===
+        let joystickCenterX = 0, joystickCenterY = 0;
+        let maxDisplacement = 0;
+        let serverConnected = false;
+        let motorsCalibrated = false;
+        
+        // DOM要素
+        const statusEl = document.getElementById('status');
+        const logEl = document.getElementById('debug-log');
         const joystickBase = document.getElementById('joystick-base');
         const joystickHandle = document.getElementById('joystick-handle');
-        const startButton = document.getElementById('start');
-        const stopButton = document.getElementById('stop');
-        const statusDisplay = document.getElementById('status_display');        let isDragging = false;
-        let joystickCenterX = 0, joystickCenterY = 0;
-        let maxDisplacement = 0; // Will be calculated when joystick is initializedlet lastSentTime = 0;
-        const sendInterval = 50; // Milliseconds (increased frequency for smoother control)
-        const minSendInterval = 30; // Minimum interval for rapid movements
-        const maxSendInterval = 100; // Maximum interval for slow movements
-        let consecutiveZeroCommands = 0;
-        let isJoystickActive = false;
-        let lastJoystickPosition = { x: 0, y: 0 };
-        const POSITION_THRESHOLD = 2; // Minimum movement threshold in pixels
-
-        function updateStatus(message) {
-            statusDisplay.textContent = message;
-        }        function sendControlCommand(command, data = {}) {
-            if (command !== 'joystick') { // Only show "Sending command..." for non-joystick commands
-                updateStatus('Sending ' + command + ' command...');
+        const rawCoordsEl = document.getElementById('raw-coords');
+        const normCoordsEl = document.getElementById('norm-coords');
+        const sendStatusEl = document.getElementById('send-status');
+        
+        // === ユーティリティ関数 ===
+        function log(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const prefix = type === 'error' ? '❌' : type === 'success' ? '✅' : 'ℹ️';
+            logEl.textContent += `[${timestamp}] ${prefix} ${message}\n`;
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+        
+        function clearLog() {
+            logEl.textContent = 'ログクリア\n';
+        }
+        
+        function updateStatus(message, type = 'info') {
+            statusEl.textContent = message;
+            statusEl.style.backgroundColor = 
+                type === 'error' ? '#ffebee' : 
+                type === 'success' ? '#e8f5e8' : '#fff';
+        }
+          // === ステップ1: ジョイスティック座標計算 ===
+        function initJoystickGeometry() {
+            try {
+                // 複数の方法でサイズを取得して確実性を高める
+                const rect = joystickBase.getBoundingClientRect();
+                const offsetWidth = joystickBase.offsetWidth;
+                const computedStyle = window.getComputedStyle(joystickBase);
+                const cssWidth = parseInt(computedStyle.width);
+                
+                log(`要素サイズ確認: rect.width=${rect.width}, offsetWidth=${offsetWidth}, cssWidth=${cssWidth}`, 'info');
+                
+                // 最も信頼できるサイズを選択
+                const baseWidth = Math.max(rect.width, offsetWidth, cssWidth, 200); // 最小200px
+                
+                if (baseWidth > 0) {
+                    joystickCenterX = rect.left + baseWidth / 2;
+                    joystickCenterY = rect.top + baseWidth / 2;
+                    maxDisplacement = Math.max((baseWidth / 2 - 25), 50); // 25 = handle半径
+                    
+                    log(`ジョイスティック初期化成功: 中心(${joystickCenterX.toFixed(1)}, ${joystickCenterY.toFixed(1)}) 半径=${maxDisplacement.toFixed(1)}`, 'success');
+                    return true;
+                } else {
+                    // フォールバック値を使用
+                    joystickCenterX = 200; // ページ中央付近
+                    joystickCenterY = 300;
+                    maxDisplacement = 100;
+                    log(`フォールバック値使用: 中心(${joystickCenterX}, ${joystickCenterY}) 半径=${maxDisplacement}`, 'warn');
+                    return true; // フォールバック成功として扱う
+                }
+            } catch (error) {
+                log(`初期化エラー: ${error.message}`, 'error');
+                // エラー時もフォールバック値で動作可能にする
+                joystickCenterX = 200;
+                joystickCenterY = 300;
+                maxDisplacement = 100;
+                log(`エラー時フォールバック値使用`, 'warn');
+                return true;
+            }
+        }
+        
+        function calculatePosition(clientX, clientY) {
+            if (maxDisplacement <= 0) {
+                log('座標系未初期化', 'error');
+                return null;
             }
             
-            let body = { action: command, ...data };
+            // 相対座標
+            const rawX = clientX - joystickCenterX;
+            const rawY = clientY - joystickCenterY;
             
-            // Add request timeout and retry mechanism
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 3000); // Reduced timeout to 3 seconds
-
-            fetch('/control', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(body),
-                signal: controller.signal
-            })
-            .then(response => {
-                clearTimeout(timeoutId);
+            // 円形制限
+            const angle = Math.atan2(rawY, rawX);
+            const distance = Math.min(Math.sqrt(rawX * rawX + rawY * rawY), maxDisplacement);
+            
+            const finalX = distance * Math.cos(angle);
+            const finalY = distance * Math.sin(angle);
+            
+            // 正規化 (-1.0 to 1.0)
+            const normalizedX = finalX / maxDisplacement;
+            const normalizedY = finalY / maxDisplacement;
+            
+            return {
+                x: Math.round(finalX * 10) / 10,
+                y: Math.round(finalY * 10) / 10,
+                normalizedX: Math.round(normalizedX * 1000) / 1000,
+                normalizedY: Math.round(normalizedY * 1000) / 1000,
+                angle: Math.round((angle * 180 / Math.PI + 360) % 360),
+                distance: Math.round(distance * 10) / 10
+            };
+        }
+        
+        // === ステップ2: サーバー通信 ===
+        async function sendCommand(action, data = {}) {
+            try {
+                sendStatusEl.textContent = '送信中...';
+                sendStatusEl.style.color = '#ffa500';
+                
+                const payload = { action, ...data };
+                log(`送信: ${action} - ${JSON.stringify(data)}`);
+                
+                const response = await fetch('/control', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                    timeout: 3000
+                });
+                
                 if (!response.ok) {
-                    // Attempt to parse error response as JSON, otherwise use text
-                    return response.json().catch(() => response.text()).then(errData => {
-                        throw new Error(`HTTP error ${response.status}: ${typeof errData === 'string' ? errData : (errData.status || JSON.stringify(errData))}`);
-                    });
-                }
-                return response.json(); // Expect JSON response from server
-            }).then(data => {
-                console.log('Success:', data);
-                // Check if data is null or undefined
-                if (!data) {
-                    updateStatus('Warning: Server returned empty response');
-                    return;
+                    throw new Error(`HTTP ${response.status}`);
                 }
                 
-                if (command === 'joystick') {
-                    // Check if joystick is at origin
-                    if (body.x === 0 && body.y === 0) {
-                        updateStatus('Standby'); // Changed from '待機中'
-                    } else if (data.status) {
-                        updateStatus(data.status); // Update status with server response
-                    }
-                } else if (data.status) {
-                    updateStatus(data.status); // Update status with server response for non-joystick commands
-                } else if (command !== 'joystick') { // Avoid clearing status for joystick if no specific status
-                    updateStatus(command + ' command sent, no specific status.');
-                }// Update UI based on calibration status if provided
-                if (data && typeof data.calibrated !== 'undefined') {
-                    const joystickBaseElement = document.getElementById('joystick-base'); // Use joystick-base or its container
-                    const stopButtonElement = document.getElementById('stop');
-                    const startButtonElement = document.getElementById('start');
-
-                    if (data.calibrated) {
-                        if (joystickBaseElement) joystickBaseElement.style.opacity = 1;
-                        if (stopButtonElement) stopButtonElement.disabled = false;
-                        if (startButtonElement) startButtonElement.disabled = true;                    } else {
-                        if (joystickBaseElement) joystickBaseElement.style.opacity = 0.7; // Still operational
-                        if (stopButtonElement) stopButtonElement.disabled = true;
-                        if (startButtonElement) startButtonElement.disabled = false;
-                    }
-                }
-            })            .catch((error) => {
-                clearTimeout(timeoutId);
-                console.error('Error:', error);
+                const result = await response.json();
+                log(`応答: ${JSON.stringify(result)}`, 'success');
                 
-                // For joystick commands, fail silently in UI but log the error
-                if (command === 'joystick') {
-                    console.warn('Joystick command failed (connection issue):', error.message);
-                    // Don't update status for joystick failures to avoid UI spam
-                    return;
+                sendStatusEl.textContent = '送信成功';
+                sendStatusEl.style.color = '#28a745';
+                
+                // 応答からシステム状態を更新
+                if (result.calibrated !== undefined) {
+                    motorsCalibrated = result.calibrated;
                 }
                 
-                // Determine error type for better user feedback
-                let errorMessage = 'Unknown error occurred';
-                if (error.name === 'AbortError') {
-                    errorMessage = 'Request timeout - please check connection';
-                } else if (error.message.includes('NetworkError') || error.message.includes('Failed to fetch')) {
-                    errorMessage = 'Network connection lost';
-                } else {
-                    errorMessage = error.message;
-                }
+                return result;
                 
-                updateStatus(`Error: ${errorMessage}`);
-                
-                // Implement automatic retry for non-joystick commands
-                if (command !== 'joystick' && !error.name === 'AbortError') {
-                    setTimeout(() => {
-                        console.log(`Retrying ${command} command...`);
-                        sendControlCommand(command, data);
-                    }, 2000);
-                }
-                
-                // Keep UI operational even on error
-                const joystickBaseElement = document.getElementById('joystick-base');
-                const stopButtonElement = document.getElementById('stop');
-                const startButtonElement = document.getElementById('start');
-
-                if (joystickBaseElement) {
-                    joystickBaseElement.style.opacity = 0.6; // Dimmed but operational
-                    joystickBaseElement.style.pointerEvents = 'auto';
-                }
-                if (stopButtonElement) stopButtonElement.disabled = true;
-                if (startButtonElement) startButtonElement.disabled = false; // Always allow start attempts
-            });
-        }        startButton.addEventListener('click', () => sendControlCommand('start'));
-        stopButton.addEventListener('click', () => sendControlCommand('stop'));        // Test server connection function
-        function testServerConnection() {
-            console.log('Testing connection to server...');
-            updateStatus('Connecting to server...');
-            
-            // Set a shorter timeout for the connection test
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 2000); // 2 second timeout
-            
-            fetch('/control', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ action: 'ping' }),
-                signal: controller.signal
-            })
-            .then(response => {
-                clearTimeout(timeoutId);
-                console.log('Server response status:', response.status);
-                if (response.ok) {
-                    return response.json();
-                } else {
-                    throw new Error(`Server returned status ${response.status}`);
-                }
-            })
-            .then(data => {
-                console.log('Server connection successful:', data);
-                if (data.calibrated) {
-                    updateStatus('Connected. System ready. ESCs calibrated.');
-                    // Enable joystick if calibrated
-                    const joystickBaseElement = document.getElementById('joystick-base');
-                    const stopButtonElement = document.getElementById('stop');
-                    const startButtonElement = document.getElementById('start');
-                    
-                    if (joystickBaseElement) joystickBaseElement.style.opacity = 1;
-                    if (stopButtonElement) stopButtonElement.disabled = false;
-                    if (startButtonElement) startButtonElement.disabled = true;
-                } else {
-                    updateStatus('Connected. Press Start to calibrate ESCs.');
-                    // Keep joystick disabled until calibrated, but enable start button
-                    const joystickBaseElement = document.getElementById('joystick-base');
-                    const stopButtonElement = document.getElementById('stop');
-                    const startButtonElement = document.getElementById('start');
-                    
-                    if (joystickBaseElement) joystickBaseElement.style.opacity = 0.5;
-                    if (stopButtonElement) stopButtonElement.disabled = true;
-                    if (startButtonElement) startButtonElement.disabled = false;
-                }
-            })
-            .catch(error => {
-                clearTimeout(timeoutId);
-                console.error('Server connection failed:', error);
-                
-                // Even if connection fails, enable the start button for manual operation
-                updateStatus('Connection test failed. You can still try Start Calibration.');
-                
-                const joystickBaseElement = document.getElementById('joystick-base');
-                const stopButtonElement = document.getElementById('stop');
-                const startButtonElement = document.getElementById('start');
-                
-                if (joystickBaseElement) joystickBaseElement.style.opacity = 0.5;
-                if (stopButtonElement) stopButtonElement.disabled = true;
-                if (startButtonElement) {
-                    startButtonElement.disabled = false; // Enable start button even on connection failure
-                    console.log('Start button enabled despite connection failure');
-                }
-                
-                // Don't retry automatically if user can manually start
-                console.log('Manual operation mode - user can press Start button');
-            });
-        }function calculateJoystickValues(event) {
-            if (!isDragging) return;
-            
-            let clientX, clientY;
-            if (event.type.startsWith('touch')) {
-                if (event.touches.length === 0) return; // Safety check
-                clientX = event.touches[0].clientX;
-                clientY = event.touches[0].clientY;
-            } else {
-                clientX = event.clientX;
-                clientY = event.clientY;
+            } catch (error) {
+                log(`通信エラー: ${error.message}`, 'error');
+                sendStatusEl.textContent = '送信失敗';
+                sendStatusEl.style.color = '#dc3545';
+                throw error;
             }
-
-            // Ensure center coordinates are valid
-            if (!joystickCenterX || !joystickCenterY || maxDisplacement <= 0) {
-                console.warn('Joystick not properly initialized, recalculating...');
-                const rect = joystickBase.getBoundingClientRect();
-                joystickCenterX = rect.left + rect.width / 2;
-                joystickCenterY = rect.top + rect.height / 2;
-                
-                const baseWidth = joystickBase.offsetWidth;
-                const handleWidth = joystickHandle.offsetWidth;
-                maxDisplacement = Math.max((baseWidth / 2 - handleWidth / 2), 10);
-            }
-
-            // Calculate relative position from joystick center
-            let x = clientX - joystickCenterX;
-            let y = clientY - joystickCenterY;
-
-            // Constrain to circle boundary
-            let angle = Math.atan2(y, x);
-            let distance = Math.min(Math.sqrt(x*x + y*y), maxDisplacement);
-
-            let handleX = distance * Math.cos(angle);
-            let handleY = distance * Math.sin(angle);
-
-            // Update visual position
-            joystickHandle.style.transform = `translate(${handleX}px, ${handleY}px)`;
-
-            // Debug output for troubleshooting
-            console.log(`Mouse position: clientX=${clientX}, clientY=${clientY}`);
-            console.log(`Joystick center: centerX=${joystickCenterX}, centerY=${joystickCenterY}`);
-            console.log(`Raw offset: x=${x}, y=${y}`);
-            console.log(`Final coords: handleX=${handleX}, handleY=${handleY}, distance=${distance}, angle=${angle}`);
-
-            // Calculate movement distance from last position
-            const movementDistance = Math.sqrt(
-                Math.pow(handleX - lastJoystickPosition.x, 2) + 
-                Math.pow(handleY - lastJoystickPosition.y, 2)
-            );
-
-            const currentTime = Date.now();
-            const timeSinceLastSend = currentTime - lastSentTime;
-            
-            // Send more frequently during debugging to see all movements
-            const shouldSend = timeSinceLastSend > 50; // Increased frequency for debugging            if (shouldSend) {
-                // Send joystick data: x, y, and angle (optional, but can be useful)
-                // Angle in degrees, 0-360, where 0 is to the right
-                let angleDegrees = (angle * 180 / Math.PI + 360) % 360;
-                
-                console.log(`*** SENDING JOYSTICK DATA ***`);
-                console.log(`Raw coordinates: handleX=${handleX}, handleY=${handleY}`);
-                console.log(`Rounded coordinates: x=${Math.round(handleX)}, y=${Math.round(handleY)}`);
-                console.log(`Angle: ${Math.round(angleDegrees)}°, Distance: ${distance}, Max: ${maxDisplacement}`);
-                console.log(`Normalized: x=${(handleX/maxDisplacement).toFixed(3)}, y=${(handleY/maxDisplacement).toFixed(3)}`);
-
-                const joystickData = { 
-                    x: Math.round(handleX), 
-                    y: Math.round(handleY), 
-                    angle: Math.round(angleDegrees), 
-                    max_d: maxDisplacement 
-                };
-
-                console.log('Sending joystick data:', JSON.stringify(joystickData));
-                sendControlCommand('joystick', joystickData);
-                
-                lastSentTime = currentTime;
-                lastJoystickPosition = { x: handleX, y: handleY };
-                isJoystickActive = true;
-            }
-        }        function onDragStart(event) {
-            console.log('onDragStart called, event type:', event.type);
-            isDragging = true;
-            isJoystickActive = true;
-            joystickHandle.style.cursor = 'grabbing';
-            
-            // Prevent event propagation to avoid conflicts between base and handle events
-            event.stopPropagation();
-            
-            // Calculate initial position immediately
-            calculateJoystickValues(event);
-            
-            document.addEventListener('mousemove', onDrag);
-            document.addEventListener('mouseup', onDragEnd);
-            document.addEventListener('touchmove', onDrag, { passive: false });
-            document.addEventListener('touchend', onDragEnd);
-            event.preventDefault(); // Prevent page scrolling on touch
-        }function onDrag(event) {
-            if (!isDragging) return;
-            console.log('onDrag called, event type:', event.type);
-            calculateJoystickValues(event);
-            event.preventDefault(); // Prevent page scrolling on touch
-        }function onDragEnd() {
-            if (!isDragging) return;
-            isDragging = false;
-            isJoystickActive = false;
-            consecutiveZeroCommands = 0;
-            joystickHandle.style.cursor = 'grab';
-            joystickHandle.style.transform = 'translate(0px, 0px)';
-            
-            // Send neutral position when joystick is released
-            sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
-            lastJoystickPosition = { x: 0, y: 0 };
-            
-            document.removeEventListener('mousemove', onDrag);
-            document.removeEventListener('mouseup', onDragEnd);
-            document.removeEventListener('touchmove', onDrag);
-            document.removeEventListener('touchend', onDragEnd);
-        }        // Set up joystick event listeners - Handle gets priority for dragging
-        joystickHandle.addEventListener('mousedown', onDragStart);
-        joystickHandle.addEventListener('touchstart', onDragStart, { passive: false });
-        
-        // Add base click-to-move functionality (only when not dragging handle)
-        joystickBase.addEventListener('mousedown', function(event) {
-            // Only handle clicks directly on the base (not on child elements like handle)
-            if (event.target === joystickBase && !isDragging) {
-                console.log('Joystick base clicked - moving handle to click position');
-                onDragStart(event);
-            }
-        });
-        
-        joystickBase.addEventListener('touchstart', function(event) {
-            // Only handle touches directly on the base
-            if (event.target === joystickBase && !isDragging) {
-                console.log('Joystick base touched - moving handle to touch position');
-                onDragStart(event);
-            }
-        }, { passive: false });        // Enhanced initialization with multiple fallback levels
-        function initializeSystem() {
-            console.log('Initializing system...');
-            
-            // Immediate joystick enablement (regardless of connection status)
-            const joystickBaseElement = document.getElementById('joystick-base');
-            const startButtonElement = document.getElementById('start');
-            const stopButtonElement = document.getElementById('stop');
-            
-            // Always allow joystick operation
-            if (joystickBaseElement) {
-                joystickBaseElement.style.opacity = 0.7; // Semi-transparent for visual indication
-                joystickBaseElement.style.pointerEvents = 'auto'; // Ensure clicks work
-                console.log('Joystick enabled for immediate use');
-            }
-            
-            // Always enable START button
-            if (startButtonElement) {
-                startButtonElement.disabled = false;
-                console.log('START button enabled');
-            }
-            
-            // Initialize joystick geometry immediately
-            if (joystickBase && joystickHandle) {
-                const rect = joystickBase.getBoundingClientRect();
-                if (rect.width > 0 && rect.height > 0) {
-                    joystickCenterX = rect.left + rect.width / 2;
-                    joystickCenterY = rect.top + rect.height / 2;
-                    maxDisplacement = Math.max((rect.width / 2 - joystickHandle.offsetWidth / 2), 50);
-                    console.log(`Joystick geometry initialized: center(${joystickCenterX}, ${joystickCenterY}), radius=${maxDisplacement}`);
-                } else {
-                    // Fallback for geometry calculation
-                    setTimeout(() => {
-                        const newRect = joystickBase.getBoundingClientRect();
-                        joystickCenterX = newRect.left + newRect.width / 2;
-                        joystickCenterY = newRect.top + newRect.height / 2;
-                        maxDisplacement = Math.max((newRect.width / 2 - joystickHandle.offsetWidth / 2), 50);
-                        console.log(`Joystick geometry fallback: center(${joystickCenterX}, ${joystickCenterY}), radius=${maxDisplacement}`);
-                    }, 200);
-                }
-            }
-            
-            // Test connection but don't block operation
-            setTimeout(() => {
-                console.log('Starting connection test...');
-                testServerConnection();
-            }, 50); // Very quick start
-            
-            // Emergency status override
-            setTimeout(() => {
-                if (statusDisplay.textContent.includes('Waiting for connection')) {
-                    updateStatus('Ready for operation. Connection status unknown.');
-                    console.log('Emergency status override activated');
-                }
-            }, 1000);
         }
         
-        // Enhanced connection testing with better fallback
-        function testServerConnection() {
-            console.log('Testing connection to server...');
-            updateStatus('Testing connection...');
-            
-            // Quick timeout for faster fallback
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 1500); // Reduced to 1.5 seconds
-            
-            fetch('/control', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ action: 'ping' }),
-                signal: controller.signal
-            })
-            .then(response => {
-                clearTimeout(timeoutId);
-                console.log('Server response status:', response.status);
-                if (response.ok) {
-                    return response.json();
-                } else {
-                    throw new Error(`Server returned status ${response.status}`);
-                }
-            })
-            .then(data => {
-                console.log('Server connection successful:', data);
-                if (data.calibrated) {
-                    updateStatus('Connected. System ready. ESCs calibrated.');
-                    // Enable joystick at full opacity if calibrated
-                    const joystickBaseElement = document.getElementById('joystick-base');
-                    const stopButtonElement = document.getElementById('stop');
-                    const startButtonElement = document.getElementById('start');
-                    
-                    if (joystickBaseElement) joystickBaseElement.style.opacity = 1;
-                    if (stopButtonElement) stopButtonElement.disabled = false;
-                    if (startButtonElement) startButtonElement.disabled = true;
-                } else {
-                    updateStatus('Connected. Press START to calibrate ESCs.');
-                    // Keep joystick accessible but semi-transparent
-                    const joystickBaseElement = document.getElementById('joystick-base');
-                    const stopButtonElement = document.getElementById('stop');
-                    const startButtonElement = document.getElementById('start');
-                    
-                    if (joystickBaseElement) joystickBaseElement.style.opacity = 0.7;
-                    if (stopButtonElement) stopButtonElement.disabled = true;
-                    if (startButtonElement) startButtonElement.disabled = false;
-                }
-            })
-            .catch(error => {
-                clearTimeout(timeoutId);
-                console.error('Server connection failed:', error);
-                
-                // Enable manual operation mode
-                updateStatus('Offline mode. START button available.');
-                
-                const joystickBaseElement = document.getElementById('joystick-base');
-                const stopButtonElement = document.getElementById('stop');
-                const startButtonElement = document.getElementById('start');
-                
-                // Keep joystick operational even without connection
-                if (joystickBaseElement) {
-                    joystickBaseElement.style.opacity = 0.6; // Dimmed but operational
-                    joystickBaseElement.style.pointerEvents = 'auto';
-                }
-                if (stopButtonElement) stopButtonElement.disabled = true;
-                if (startButtonElement) {
-                    startButtonElement.disabled = false;
-                    console.log('Manual operation mode - START button ready');
-                }
-            });
-        }
-          // Enhanced DOM initialization with immediate joystick setup
-        document.addEventListener('DOMContentLoaded', function(event) {
-            console.log('DOM fully loaded - starting enhanced initialization');
-            
-            // Verify all elements exist
-            if (!joystickBase || !joystickHandle || !startButton || !stopButton || !statusDisplay) {
-                console.error('Critical DOM elements missing');
+        // === ステップ3: ジョイスティック制御 ===
+        async function sendJoystickData(coords) {
+            if (!serverConnected) {
+                log('サーバー未接続 - 送信スキップ');
                 return;
             }
             
-            console.log('All DOM elements verified');
+            // 最小限のデータセット
+            const joystickData = {
+                x: coords.x,
+                y: coords.y,
+                max_d: maxDisplacement,
+                // コメントアウト: より詳細なデータは後で追加
+                // angle: coords.angle,
+                // normalized_x: coords.normalizedX,
+                // normalized_y: coords.normalizedY
+            };
             
-            // Immediate joystick enablement
-            joystickBase.style.opacity = 0.8;
-            joystickBase.style.pointerEvents = 'auto';
-            startButton.disabled = false;
-            
-            // Quick geometry setup
-            const rect = joystickBase.getBoundingClientRect();
-            if (rect.width > 0) {
-                joystickCenterX = rect.left + rect.width / 2;
-                joystickCenterY = rect.top + rect.height / 2;
-                maxDisplacement = Math.max((rect.width / 2 - joystickHandle.offsetWidth / 2), 50);
-                console.log('Immediate joystick geometry setup complete');
-            }
-            
-            // Start system initialization
-            setTimeout(() => {
-                initializeSystem();
-            }, 50);
-        });
-        
-        // Fallback initialization for window load
-        window.addEventListener('load', function() {
-            console.log('Window load fallback triggered');
-            setTimeout(() => {
-                // Emergency enablement if still waiting
-                if (startButton && startButton.disabled) {
-                    startButton.disabled = false;
-                    console.log('Emergency START button enablement');
+            try {
+                const result = await sendCommand('joystick', joystickData);
+                
+                if (result.error) {
+                    updateStatus(`ジョイスティックエラー: ${result.status}`, 'error');
+                } else {
+                    updateStatus('ジョイスティック送信成功', 'success');
                 }
                 
-                if (joystickBase && joystickBase.style.opacity < 0.5) {
-                    joystickBase.style.opacity = 0.7;
-                    joystickBase.style.pointerEvents = 'auto';
-                    console.log('Emergency joystick enablement');
+            } catch (error) {
+                updateStatus(`送信失敗: ${error.message}`, 'error');
+            }
+        }
+          // === イベントハンドラ ===
+        joystickBase.addEventListener('click', function(event) {
+            if (maxDisplacement <= 0) {
+                // 自動的に初期化を試行
+                if (!initJoystickGeometry()) {
+                    updateStatus('ジョイスティック初期化失敗', 'error');
+                    return;
                 }
+            }
+            
+            const coords = calculatePosition(event.clientX, event.clientY);
+            if (coords) {
+                // 視覚的更新
+                joystickHandle.style.transform = `translate(${coords.x}px, ${coords.y}px)`;
                 
-                if (statusDisplay && statusDisplay.textContent.includes('Waiting')) {
-                    updateStatus('System ready. Connection status unknown.');
-                    console.log('Emergency status update');
+                // 表示更新
+                rawCoordsEl.textContent = `(${coords.x}, ${coords.y})`;
+                normCoordsEl.textContent = `(${coords.normalizedX}, ${coords.normalizedY})`;
+                
+                log(`座標: (${coords.x}, ${coords.y}) 正規化: (${coords.normalizedX}, ${coords.normalizedY})`);
+                
+                // 常にステータスを更新（接続状態に関係なく）
+                updateStatus(`ジョイスティック座標: (${coords.x}, ${coords.y})`, 'success');
+                
+                // サーバー送信（接続時のみ）
+                if (serverConnected) {
+                    sendJoystickData(coords);
+                } else {
+                    sendStatusEl.textContent = 'サーバー未接続 - ローカル動作中';
+                    sendStatusEl.style.color = '#ff9800';
                 }
-            }, 300);
+            }
+        });
+          // ダブルクリックでセンター復帰
+        joystickBase.addEventListener('dblclick', function() {
+            joystickHandle.style.transform = 'translate(-50%, -50%)';
+            rawCoordsEl.textContent = '(0, 0)';
+            normCoordsEl.textContent = '(0.00, 0.00)';
+            log('ジョイスティック中央復帰');
+            updateStatus('ジョイスティック中央に復帰', 'info');
+            
+            if (serverConnected) {
+                sendJoystickData({ x: 0, y: 0, normalizedX: 0, normalizedY: 0 });
+            } else {
+                sendStatusEl.textContent = 'センター位置 - サーバー未接続';
+                sendStatusEl.style.color = '#6c757d';
+            }
         });
         
-        // Multiple initialization attempts
-        setTimeout(() => {
-            if (!joystickCenterX || maxDisplacement <= 0) {
-                console.log('Backup joystick initialization');
-                const rect = joystickBase.getBoundingClientRect();
-                joystickCenterX = rect.left + rect.width / 2;
-                joystickCenterY = rect.top + rect.height / 2;
-                maxDisplacement = Math.max((rect.width / 2 - joystickHandle.offsetWidth / 2), 50);
+        // === ボタンイベント ===
+        document.getElementById('ping-btn').addEventListener('click', async function() {
+            try {
+                updateStatus('サーバー接続テスト中...', 'info');
+                const result = await sendCommand('ping');
+                
+                serverConnected = true;
+                motorsCalibrated = result.calibrated || false;
+                
+                updateStatus('サーバー接続成功!', 'success');
+                log(`サーバー状態: calibrated=${motorsCalibrated}`, 'success');
+                
+            } catch (error) {
+                serverConnected = false;
+                updateStatus('サーバー接続失敗', 'error');
             }
-        }, 500);
+        });
         
-        setTimeout(() => {
-            if (!joystickCenterX || maxDisplacement <= 0) {
-                console.log('Final fallback joystick initialization');
-                joystickCenterX = 150; // Default center
-                joystickCenterY = 150;
-                maxDisplacement = 75; // Default radius
-                console.log('Using default joystick geometry');
+        document.getElementById('start-btn').addEventListener('click', async function() {
+            try {
+                updateStatus('モーター較正中...', 'info');
+                const result = await sendCommand('start');
+                
+                motorsCalibrated = true;
+                updateStatus('モーター較正完了', 'success');
+                
+            } catch (error) {
+                updateStatus('較正失敗', 'error');
             }
-        }, 1000);
-
+        });
+        
+        document.getElementById('stop-btn').addEventListener('click', async function() {
+            try {
+                await sendCommand('stop');
+                updateStatus('モーター停止', 'info');
+            } catch (error) {
+                updateStatus('停止失敗', 'error');
+            }
+        });
+          // === 初期化 ===
+        document.addEventListener('DOMContentLoaded', function() {
+            log('最小限デバッグページ初期化', 'success');
+            
+            // 即座にジョイスティック初期化を試行
+            if (initJoystickGeometry()) {
+                updateStatus('ジョイスティック準備完了 - クリックでテスト可能', 'success');
+                log('ジョイスティック初期化成功 - サーバー接続は任意', 'success');
+            } else {
+                // 少し待ってから再試行
+                setTimeout(() => {
+                    if (initJoystickGeometry()) {
+                        updateStatus('ジョイスティック準備完了 - クリックでテスト可能', 'success');
+                        log('ジョイスティック初期化成功（2回目の試行）', 'success');
+                    } else {
+                        updateStatus('ジョイスティック初期化失敗 - Pingボタンを試してください', 'error');
+                        log('ジョイスティック初期化失敗 - 手動でPingボタンをクリックしてください', 'error');
+                    }
+                }, 200);
+            }
+            
+            // 自動的にPing試行（バックグラウンドで）
+            setTimeout(async () => {
+                try {
+                    log('バックグラウンドでサーバー接続を試行中...', 'info');
+                    await sendCommand('ping');
+                    log('バックグラウンド接続成功', 'success');
+                } catch (error) {
+                    log('バックグラウンド接続失敗（ジョイスティックは使用可能）', 'info');
+                }
+            }, 1000);
+        });
+          // === デバッグ情報表示 ===
+        setInterval(() => {
+            // 3秒ごとに状態をログ出力
+            if (maxDisplacement > 0) {
+                const status = `状態: ジョイスティック=✅ サーバー=${serverConnected ? '✅' : '❌'} モーター=${motorsCalibrated ? '✅' : '❌'} 半径=${maxDisplacement.toFixed(1)}`;
+                log(status);
+                
+                // ジョイスティックが使用可能であることを強調
+                if (!serverConnected) {
+                    sendStatusEl.textContent = 'ローカルテスト可能 - サーバー未接続';
+                    sendStatusEl.style.color = '#17a2b8';
+                }
+            } else {
+                log('⚠️ ジョイスティック初期化が必要です');
+                // 再初期化を試行
+                initJoystickGeometry();
+            }
+        }, 3000);
     </script>
 </body>
 </html>
