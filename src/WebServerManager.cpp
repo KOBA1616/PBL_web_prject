@@ -1,6 +1,5 @@
 #include "WebServerManager.h"
 #include <ArduinoJson.h> // ArduinoJsonライブラリをインクルード
-#include "html_content.h" // ★ 追加: PROGMEMに格納されたHTMLの宣言をインクルード
 
 WebServerManager::WebServerManager(MotorController& motorController, Logger& logger)
     : server_(80), motorController_(motorController), logger_(logger) {
@@ -19,13 +18,14 @@ void WebServerManager::handleClient() {
 void WebServerManager::setupRoutes() {
     server_.on("/", HTTP_GET, [this]() { this->handleRoot(); });
     server_.on("/control", HTTP_POST, [this]() { this->handleControl(); });
+    server_.on("/log", HTTP_POST, [this]() { this->handleLogError(); });
     // Add other routes here if needed
 }
 
 void WebServerManager::handleRoot() {
-    // LittleFS.exists や LittleFS.open を使用していた部分を削除
-    server_.send_P(200, "text/html", index_html); // ★ 変更: PROGMEMからHTMLを送信
-    logger_.infof("WebServerManager: Served /index.html from PROGMEM");
+    String html = webContentManager_.getCompleteHTML();
+    server_.send(200, "text/html", html);
+    logger_.infof("WebServerManager: Served complete HTML (%d bytes)", html.length());
 }
 
 void WebServerManager::handleControl() {
@@ -107,35 +107,38 @@ void WebServerManager::handleControl() {
             responseDoc["calibrated"] = false;
             httpStatusCode = 400;
             logger_.warn("WebServer: Control command received before ESC calibration.");
-            motorController_.stopMotors();        } else {
-            if (doc.containsKey("x") && doc.containsKey("y")) {
+            motorController_.stopMotors();        } else {            if (doc.containsKey("x") && doc.containsKey("y")) {
                 // Input validation with bounds checking
-                float x = doc["x"].as<float>();
-                float y = doc["y"].as<float>();
-                float max_d = doc.containsKey("max_d") ? doc["max_d"].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
-                
-                // Validate input ranges to prevent overflow/underflow
-                if (abs(x) > max_d * 2 || abs(y) > max_d * 2) {
+                float joystick_x = doc["x"].as<float>();
+                float joystick_y = doc["y"].as<float>();
+                float joystick_radius = doc.containsKey("max_d") ? doc["max_d"].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
+                  // Validate input ranges to prevent overflow/underflow
+                if (abs(joystick_x) > joystick_radius * 2 || abs(joystick_y) > joystick_radius * 2) {
                     responseDoc["status"] = "Error: Joystick coordinates out of bounds.";
                     responseDoc["error"] = true;
                     responseDoc["calibrated"] = motorController_.isCalibrated();
                     responseDoc["motors_enabled"] = false;
                     httpStatusCode = 400;
-                    logger_.warnf("WebServer: Joystick coordinates out of bounds: x=%.2f, y=%.2f, max_d=%.2f", x, y, max_d);
+                    logger_.warnf("WebServer: Joystick coordinates out of bounds: x=%.2f, y=%.2f, radius=%.2f", joystick_x, joystick_y, joystick_radius);
                     return; // Early return to avoid further processing
                 }
-                
-                // Additional safety: ensure max_d is reasonable
-                if (max_d < 10 || max_d > 500) {
-                    max_d = DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
-                    logger_.warnf("WebServer: Invalid max_d value, using default: %.2f", max_d);
+                  // Additional safety: ensure joystick_radius is reasonable
+                if (joystick_radius < 10 || joystick_radius > 500) {
+                    joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
+                    logger_.warnf("WebServer: Invalid joystick_radius value, using default: %.2f", joystick_radius);
                 }
                 
-                logger_.debugf("WebServer: Received joystick command: x=%.2f, y=%.2f, max_d=%.2f", x, y, max_d);
-                motorController_.drive(x, y, max_d);
+                logger_.debugf("WebServer: Received joystick command: x=%.2f, y=%.2f, radius=%.2f", joystick_x, joystick_y, joystick_radius);
+                motorController_.drive(joystick_x, joystick_y, joystick_radius);
                 responseDoc["status"] = "Joystick input received.";
                 responseDoc["calibrated"] = true;
                 responseDoc["motors_enabled"] = true;
+                  // Add debug information to response
+                responseDoc["debug"]["received_x"] = joystick_x;
+                responseDoc["debug"]["received_y"] = joystick_y;
+                responseDoc["debug"]["max_displacement"] = joystick_radius;
+                responseDoc["debug"]["normalized_x"] = joystick_x / joystick_radius;                responseDoc["debug"]["normalized_y"] = joystick_y / joystick_radius;
+                responseDoc["debug"]["timestamp"] = millis();
             } else {
                 responseDoc["status"] = "Error: Missing x/y for joystick control.";
                 responseDoc["error"] = true;
@@ -166,4 +169,55 @@ void WebServerManager::handleControl() {
     }
     
     server_.send(httpStatusCode, "application/json", responseMessage);
+}
+
+void WebServerManager::enableDebugMode(bool enable) {
+    webContentManager_.enableDebugMode(enable);
+    if (enable) {
+        logger_.infof("WebServerManager: Debug mode enabled");
+    } else {
+        logger_.infof("WebServerManager: Debug mode disabled");
+    }
+}
+
+void WebServerManager::handleLogError() {
+    if (server_.method() != HTTP_POST) {
+        server_.send(405, "text/plain", "Method Not Allowed");
+        return;
+    }
+
+    String requestBody = server_.arg("plain");
+    if (requestBody.length() == 0) {
+        server_.send(400, "text/plain", "Bad Request: Empty body");
+        return;
+    }
+
+    // Parse JSON error data
+    StaticJsonDocument<512> doc;
+    DeserializationError error = deserializeJson(doc, requestBody);
+    
+    if (error) {
+        logger_.errorf("WebServerManager: Failed to parse error log JSON: %s", error.c_str());
+        server_.send(400, "text/plain", "Bad Request: Invalid JSON");
+        return;
+    }
+
+    // Extract error information
+    String level = doc["level"] | "error";
+    String message = doc["message"] | "Unknown error";
+    String filename = doc["filename"] | "unknown";
+    int line = doc["line"] | 0;
+    int column = doc["column"] | 0;
+    String userAgent = doc["userAgent"] | "unknown";
+    String url = doc["url"] | "unknown";
+    String timestamp = doc["timestamp"] | "unknown";
+
+    // Log the error with proper formatting
+    logger_.errorf("WebServerManager: [JavaScript %s] %s", level.c_str(), message.c_str());
+    logger_.infof("  File: %s:%d:%d", filename.c_str(), line, column);
+    logger_.infof("  URL: %s", url.c_str());
+    logger_.infof("  User-Agent: %s", userAgent.c_str());
+    logger_.infof("  Timestamp: %s", timestamp.c_str());
+
+    server_.send(200, "text/plain", "Error logged successfully");
 }

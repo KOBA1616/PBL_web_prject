@@ -100,7 +100,7 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
 }
 
 // Implementation matches header declaration (with default arguments)
-void MotorController::drive(float x_val, float y_val, float max_joystick_displacement) {
+void MotorController::drive(float joystick_x, float joystick_y, float joystick_radius) {
     if (!isCalibrated()) {
         logger_.warn("MotorController: Drive command received but ESCs not calibrated. Ignoring.");
         return;
@@ -116,15 +116,14 @@ void MotorController::drive(float x_val, float y_val, float max_joystick_displac
     // JS coordinate system: positive Y is "down", negative Y is "up"
     // Motor control: positive norm_y = forward, negative norm_y = reverse
     // Since "joystick down" should mean "reverse", we use y_val directly (not -y_val)
-    
-    // Safety bounds checking to prevent division by zero or invalid values
-    if (max_joystick_displacement <= 0) {
-        logger_.warn("MotorController: Invalid max_joystick_displacement, using default");
-        max_joystick_displacement = DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
+      // Safety bounds checking to prevent division by zero or invalid values
+    if (joystick_radius <= 0) {
+        logger_.warn("MotorController: Invalid joystick_radius, using default");
+        joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
     }
     
-    float norm_y = y_val / max_joystick_displacement; // Positive Y (down) = positive norm_y = reverse
-    float norm_x = x_val / max_joystick_displacement;
+    float norm_y = joystick_y / joystick_radius; // Positive Y (down) = positive norm_y = reverse
+    float norm_x = joystick_x / joystick_radius;
 
     // Apply stricter bounds checking
     norm_y = constrain(norm_y, -1.2, 1.2); // Allow slight overflow for robustness
@@ -132,9 +131,9 @@ void MotorController::drive(float x_val, float y_val, float max_joystick_displac
     
     // Final normalization to ensure exact -1.0 to 1.0 range
     norm_y = constrain(norm_y, -1.0, 1.0);
-    norm_x = constrain(norm_x, -1.0, 1.0);// デバッグ情報を追加：座標系の確認
-    logger_.debugf("MotorController: Raw input x_val=%.2f y_val=%.2f norm_x=%.2f norm_y=%.2f", 
-                  x_val, y_val, norm_x, norm_y);    // Check if this is a zero command (joystick at center) with improved threshold
+    norm_x = constrain(norm_x, -1.0, 1.0);    // デバッグ情報を追加：座標系の確認
+    logger_.debugf("MotorController: Raw input joystick_x=%.2f joystick_y=%.2f norm_x=%.2f norm_y=%.2f", 
+                  joystick_x, joystick_y, norm_x, norm_y);// Check if this is a zero command (joystick at center) with improved threshold
     bool isZeroCommand = (abs(norm_x) < 0.03 && abs(norm_y) < 0.03); // Slightly smaller deadzone for better responsiveness
     
     // If motor is active and receiving zero command, check if we should ignore it temporarily

@@ -258,21 +258,26 @@
             document.removeEventListener('mouseup', onDragEnd);
             document.removeEventListener('touchmove', onDrag);
             document.removeEventListener('touchend', onDragEnd);
-        }
-
-        joystickHandle.addEventListener('mousedown', onDragStart);
+        }        joystickHandle.addEventListener('mousedown', onDragStart);
         joystickHandle.addEventListener('touchstart', onDragStart, { passive: false });
 
-        // Initial state: disable joystick and stop button until calibrated
+        // Simple initialization - main initialization is handled by WebContentManager
         document.addEventListener('DOMContentLoaded', (event) => {
-            document.getElementById('joystick_container').style.opacity = 0.5;
-            document.getElementById('stop_button').disabled = true;
-            document.getElementById('start_button').disabled = false;
-            document.getElementById('status_display').textContent = 'Ready. Press Start to calibrate ESCs.';
+            console.log('Data index.html - DOMContentLoaded');
+            // Set initial state
+            if (document.getElementById('joystick-base')) {
+                document.getElementById('joystick-base').style.opacity = 0.5;
+            }
+            if (document.getElementById('stop')) {
+                document.getElementById('stop').disabled = true;
+            }
+            if (document.getElementById('start')) {
+                document.getElementById('start').disabled = false;
+            }
+            if (document.getElementById('status_display')) {
+                document.getElementById('status_display').textContent = 'Ready. Press START to begin.';
+            }
         });
-
-        // Initial status update
-        updateStatus("System ready. Press 'Start Calibration'.");
 
     </script>
 </body>

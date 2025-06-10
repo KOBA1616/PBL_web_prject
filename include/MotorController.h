@@ -27,7 +27,7 @@ public:
     void calibrateESCs(uint16_t max_pulse = DEFAULT_ESC_PULSE_FORWARD_HIGH_US,
                        uint16_t min_pulse = DEFAULT_ESC_PULSE_REVERSE_HIGH_US,
                        uint16_t neutral_pulse = DEFAULT_ESC_PULSE_STOP_US);
-    void drive(float x_val, float y_val, float max_joystick_displacement = DEFAULT_MAX_JOYSTICK_DISPLACEMENT);
+    void drive(float joystick_x, float joystick_y, float joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT);
     void stopMotors();    void setRawPulse(int left_pulse, int right_pulse); // For direct pulse control if needed
     bool isCalibrated(); // New method to check calibration status
     bool canRunMotors(); // New method to check if motors can run

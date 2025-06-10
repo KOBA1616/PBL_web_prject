@@ -1,0 +1,295 @@
+// JavaScript Core Functions - 基本機能
+#ifndef JS_CORE_H
+#define JS_CORE_H
+
+#include <Arduino.h>
+
+const char js_core[] PROGMEM = R"JS(
+        // === CORE VARIABLES ===
+        const joystickBase = document.getElementById('joystick-base');
+        const joystickHandle = document.getElementById('joystick-handle');
+        const startButton = document.getElementById('start');
+        const stopButton = document.getElementById('stop');
+        const statusDisplay = document.getElementById('status_display');
+
+        // Verify elements exist and log missing ones
+        if (!joystickBase) handleComponentError('DOM', new Error('joystick-base element not found'));
+        if (!joystickHandle) handleComponentError('DOM', new Error('joystick-handle element not found')); 
+        if (!startButton) handleComponentError('DOM', new Error('start button element not found'));
+        if (!stopButton) handleComponentError('DOM', new Error('stop button element not found'));
+        if (!statusDisplay) handleComponentError('DOM', new Error('status_display element not found'));
+
+        // === CORE FUNCTIONS ===
+          function updateStatus(message) {
+            try {
+                if (statusDisplay) {
+                    statusDisplay.textContent = message;
+                    
+                    // Don't disable interface for connection status messages
+                    if (message.toLowerCase().includes('waiting') || 
+                        message.toLowerCase().includes('connecting') ||
+                        message.toLowerCase().includes('error')) {
+                        statusDisplay.style.backgroundColor = '#f39c12';
+                        statusDisplay.style.color = '#fff';
+                        
+                        // Keep START button enabled during connection attempts
+                        if (startButton && !message.toLowerCase().includes('calibrated')) {
+                            startButton.disabled = false;
+                        }
+                    } else {
+                        statusDisplay.style.backgroundColor = '#e0e0e0';
+                        statusDisplay.style.color = '#333';
+                    }
+                }
+                logToSerial('debug', `Status updated: ${message}`);
+            } catch (error) {
+                handleComponentError('Status', error);
+            }
+        }
+
+        function sendControlCommand(command, data = {}) {
+            try {
+                logToSerial('debug', `Sending command: ${command}`, null, 0, 0);
+                
+                if (command !== 'joystick') {
+                    updateStatus('Sending ' + command + ' command...');
+                }
+                
+                let body = { action: command, ...data };
+                
+                // Add request timeout and retry mechanism
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
+
+                fetch('/control', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(body),
+                    signal: controller.signal
+                })
+                .then(response => {
+                    clearTimeout(timeoutId);
+                    if (!response.ok) {
+                        return response.json().catch(() => response.text()).then(errData => {
+                            throw new Error(`HTTP error ${response.status}: ${typeof errData === 'string' ? errData : (errData.status || JSON.stringify(errData))}`);
+                        });
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('Success:', data);
+                    if (!data) {
+                        updateStatus('Warning: Server returned empty response');
+                        return;
+                    }
+                    
+                    if (command === 'joystick') {
+                        if (body.x === 0 && body.y === 0) {
+                            updateStatus('Standby');
+                        } else if (data.status) {
+                            updateStatus(data.status);
+                        }
+                    } else if (data.status) {
+                        updateStatus(data.status);
+                    } else if (command !== 'joystick') {
+                        updateStatus(command + ' command sent, no specific status.');
+                    }
+                    
+                    // Update UI based on calibration status
+                    if (data && typeof data.calibrated !== 'undefined') {
+                        updateUICalibrationStatus(data.calibrated);
+                    }
+                })
+                .catch((error) => {
+                    clearTimeout(timeoutId);
+                    handleComponentError('Network', error, {command, data});
+                    
+                    // Determine error type for better user feedback
+                    let errorMessage = 'Unknown error occurred';
+                    if (error.name === 'AbortError') {
+                        errorMessage = 'Request timeout - please check connection';
+                    } else if (error.message.includes('NetworkError') || error.message.includes('Failed to fetch')) {
+                        errorMessage = 'Network connection lost';
+                    } else {
+                        errorMessage = error.message;
+                    }
+                    
+                    updateStatus(`Error: ${errorMessage}`);
+                    
+                    // Implement automatic retry for joystick commands
+                    if (command === 'joystick' && error.name !== 'AbortError') {
+                        setTimeout(() => {
+                            sendControlCommand(command, data);
+                        }, 1000);
+                    }
+                    
+                    // Revert UI to safe state on error
+                    updateUICalibrationStatus(false);
+                });
+            } catch (error) {
+                handleComponentError('SendCommand', error, {command, data});
+            }
+        }        function updateUICalibrationStatus(calibrated) {
+            try {
+                console.log(`Updating UI calibration status: ${calibrated}`);
+                
+                if (calibrated) {
+                    // キャリブレーション完了状態
+                    if (joystickBase) {
+                        joystickBase.style.opacity = 1;
+                        console.log('Joystick enabled (opacity = 1)');
+                    }
+                    if (stopButton) {
+                        stopButton.disabled = false;
+                        console.log('STOP button enabled');
+                    }
+                    if (startButton) {
+                        startButton.disabled = true;
+                        console.log('START button disabled (calibrated)');
+                    }
+                } else {
+                    // 未キャリブレーション状態
+                    if (joystickBase) {
+                        joystickBase.style.opacity = 0.6;
+                        console.log('Joystick dimmed (opacity = 0.6)');
+                    }
+                    if (stopButton) {
+                        stopButton.disabled = true;
+                        console.log('STOP button disabled');
+                    }
+                    if (startButton) {
+                        startButton.disabled = false;
+                        console.log('START button enabled (not calibrated)');
+                    }
+                }
+                
+                // DOM要素が見つからない場合の直接取得
+                if (!joystickBase || !startButton || !stopButton) {
+                    console.log('Retrying with getElementById...');
+                    
+                    const fallbackJoystick = document.getElementById('joystick-base');
+                    const fallbackStart = document.getElementById('start');
+                    const fallbackStop = document.getElementById('stop');
+                    
+                    if (fallbackJoystick) {
+                        fallbackJoystick.style.opacity = calibrated ? 1 : 0.6;
+                        console.log(`Fallback joystick opacity set to ${calibrated ? 1 : 0.6}`);
+                    }
+                    if (fallbackStart) {
+                        fallbackStart.disabled = calibrated;
+                        console.log(`Fallback START button ${calibrated ? 'disabled' : 'enabled'}`);
+                    }
+                    if (fallbackStop) {
+                        fallbackStop.disabled = !calibrated;
+                        console.log(`Fallback STOP button ${calibrated ? 'enabled' : 'disabled'}`);
+                    }
+                }
+            } catch (error) {
+                console.error('updateUICalibrationStatus error:', error);
+                handleComponentError('UIUpdate', error);
+                
+                // エラー時の緊急フォールバック
+                try {
+                    const emergencyStart = document.getElementById('start');
+                    if (emergencyStart) {
+                        emergencyStart.disabled = false;
+                        console.log('Emergency: START button enabled due to UI update error');
+                    }
+                } catch (e) {
+                    console.error('Emergency fallback failed:', e);
+                }
+            }
+        }// Test server connection function
+        function testServerConnection() {
+            try {
+                console.log('Testing connection to server...');
+                updateStatus('Connecting to server...');
+                
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 3000); // 3秒タイムアウト
+                
+                fetch('/control', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ action: 'ping' }),
+                    signal: controller.signal
+                })
+                .then(response => {
+                    clearTimeout(timeoutId);
+                    console.log('Server response status:', response.status);
+                    if (response.ok) {
+                        return response.json();
+                    } else {
+                        throw new Error(`Server returned status ${response.status}`);
+                    }
+                })
+                .then(data => {
+                    console.log('Server connection successful:', data);
+                    
+                    // 成功時のUI更新
+                    if (data.calibrated && data.motors_enabled) {
+                        updateStatus('Connected. System ready. ESCs calibrated.');
+                        updateUICalibrationStatus(true);
+                    } else if (data.calibrated) {
+                        updateStatus('Connected. ESCs calibrated. Press Start to enable motors.');
+                        updateUICalibrationStatus(false);
+                    } else {
+                        updateStatus('Connected. Press START to calibrate ESCs.');
+                        updateUICalibrationStatus(false);
+                    }
+                    
+                    // 接続成功時も START ボタンは有効に保つ
+                    if (startButton && startButton.disabled && !data.motors_enabled) {
+                        startButton.disabled = false;
+                        console.log('START button kept enabled for manual operation');
+                    }
+                })
+                .catch(error => {
+                    clearTimeout(timeoutId);
+                    console.error('Connection test failed:', error);
+                    
+                    // エラー時の確実なフォールバック
+                    let errorMessage = 'Connection failed. ';
+                    if (error.name === 'AbortError') {
+                        errorMessage += 'Server timeout. ';
+                    } else if (error.message.includes('Failed to fetch')) {
+                        errorMessage += 'Network error. ';
+                    }
+                    errorMessage += 'Press START to try manual operation.';
+                    
+                    updateStatus(errorMessage);
+                    
+                    // エラー時の UI 状態設定
+                    updateUICalibrationStatus(false);
+                    
+                    // START ボタンを確実に有効化
+                    if (startButton) {
+                        startButton.disabled = false;
+                        console.log('START button enabled despite connection failure');
+                    }
+                    
+                    // ジョイスティックを半透明に（操作不可状態）
+                    if (joystickBase) {
+                        joystickBase.style.opacity = 0.5;
+                    }
+                });
+            } catch (error) {
+                console.error('testServerConnection error:', error);
+                handleComponentError('ConnectionTest', error);
+                
+                // 例外発生時の緊急フォールバック
+                updateStatus('Connection error. Press START to begin.');
+                if (startButton) {
+                    startButton.disabled = false;
+                    console.log('Emergency: START button enabled after exception');
+                }
+            }
+            }
+        }
+)JS";
+
+#endif // JS_CORE_H

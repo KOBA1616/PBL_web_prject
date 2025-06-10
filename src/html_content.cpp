@@ -193,11 +193,9 @@ const char index_html[] PROGMEM = R"HTML(
         const joystickHandle = document.getElementById('joystick-handle');
         const startButton = document.getElementById('start');
         const stopButton = document.getElementById('stop');
-        const statusDisplay = document.getElementById('status_display');
-
-        let isDragging = false;
-        let joystickCenterX, joystickCenterY;
-        let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2; // Correct calculation        let lastSentTime = 0;
+        const statusDisplay = document.getElementById('status_display');        let isDragging = false;
+        let joystickCenterX = 0, joystickCenterY = 0;
+        let maxDisplacement = 0; // Will be calculated when joystick is initializedlet lastSentTime = 0;
         const sendInterval = 50; // Milliseconds (increased frequency for smoother control)
         const minSendInterval = 30; // Minimum interval for rapid movements
         const maxSendInterval = 100; // Maximum interval for slow movements
@@ -217,7 +215,7 @@ const char index_html[] PROGMEM = R"HTML(
             
             // Add request timeout and retry mechanism
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
+            const timeoutId = setTimeout(() => controller.abort(), 3000); // Reduced timeout to 3 seconds
 
             fetch('/control', {
                 method: 'POST',
@@ -264,9 +262,8 @@ const char index_html[] PROGMEM = R"HTML(
                     if (data.calibrated) {
                         if (joystickBaseElement) joystickBaseElement.style.opacity = 1;
                         if (stopButtonElement) stopButtonElement.disabled = false;
-                        if (startButtonElement) startButtonElement.disabled = true;
-                    } else {
-                        if (joystickBaseElement) joystickBaseElement.style.opacity = 0.5;
+                        if (startButtonElement) startButtonElement.disabled = true;                    } else {
+                        if (joystickBaseElement) joystickBaseElement.style.opacity = 0.7; // Still operational
                         if (stopButtonElement) stopButtonElement.disabled = true;
                         if (startButtonElement) startButtonElement.disabled = false;
                     }
@@ -274,6 +271,13 @@ const char index_html[] PROGMEM = R"HTML(
             })            .catch((error) => {
                 clearTimeout(timeoutId);
                 console.error('Error:', error);
+                
+                // For joystick commands, fail silently in UI but log the error
+                if (command === 'joystick') {
+                    console.warn('Joystick command failed (connection issue):', error.message);
+                    // Don't update status for joystick failures to avoid UI spam
+                    return;
+                }
                 
                 // Determine error type for better user feedback
                 let errorMessage = 'Unknown error occurred';
@@ -287,22 +291,25 @@ const char index_html[] PROGMEM = R"HTML(
                 
                 updateStatus(`Error: ${errorMessage}`);
                 
-                // Implement automatic retry for joystick commands
-                if (command === 'joystick' && !error.name === 'AbortError') {
+                // Implement automatic retry for non-joystick commands
+                if (command !== 'joystick' && !error.name === 'AbortError') {
                     setTimeout(() => {
-                        // Retry with exponential backoff
+                        console.log(`Retrying ${command} command...`);
                         sendControlCommand(command, data);
-                    }, 1000);
+                    }, 2000);
                 }
                 
-                // Revert UI to safe state on error
+                // Keep UI operational even on error
                 const joystickBaseElement = document.getElementById('joystick-base');
                 const stopButtonElement = document.getElementById('stop');
                 const startButtonElement = document.getElementById('start');
 
-                if (joystickBaseElement) joystickBaseElement.style.opacity = 0.5;
+                if (joystickBaseElement) {
+                    joystickBaseElement.style.opacity = 0.6; // Dimmed but operational
+                    joystickBaseElement.style.pointerEvents = 'auto';
+                }
                 if (stopButtonElement) stopButtonElement.disabled = true;
-                if (startButtonElement) startButtonElement.disabled = false; // Allow trying to start again
+                if (startButtonElement) startButtonElement.disabled = false; // Always allow start attempts
             });
         }        startButton.addEventListener('click', () => sendControlCommand('start'));
         stopButton.addEventListener('click', () => sendControlCommand('stop'));        // Test server connection function
@@ -513,107 +520,211 @@ const char index_html[] PROGMEM = R"HTML(
                 console.log('Joystick base touched - moving handle to touch position');
                 onDragStart(event);
             }
-        }, { passive: false });        // Initial state: disable joystick and stop button until calibrated
-        document.addEventListener('DOMContentLoaded', (event) => {
-            try {
-                console.log('DOM Content Loaded - Initializing joystick');
-                
-                // Wait for elements to be fully rendered
-                setTimeout(() => {
-                    // Initialize joystick center coordinates and displacement immediately
-                    const rect = joystickBase.getBoundingClientRect();
+        }, { passive: false });        // Enhanced initialization with multiple fallback levels
+        function initializeSystem() {
+            console.log('Initializing system...');
+            
+            // Immediate joystick enablement (regardless of connection status)
+            const joystickBaseElement = document.getElementById('joystick-base');
+            const startButtonElement = document.getElementById('start');
+            const stopButtonElement = document.getElementById('stop');
+            
+            // Always allow joystick operation
+            if (joystickBaseElement) {
+                joystickBaseElement.style.opacity = 0.7; // Semi-transparent for visual indication
+                joystickBaseElement.style.pointerEvents = 'auto'; // Ensure clicks work
+                console.log('Joystick enabled for immediate use');
+            }
+            
+            // Always enable START button
+            if (startButtonElement) {
+                startButtonElement.disabled = false;
+                console.log('START button enabled');
+            }
+            
+            // Initialize joystick geometry immediately
+            if (joystickBase && joystickHandle) {
+                const rect = joystickBase.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
                     joystickCenterX = rect.left + rect.width / 2;
                     joystickCenterY = rect.top + rect.height / 2;
-                    
-                    const baseWidth = joystickBase.offsetWidth;
-                    const handleWidth = joystickHandle.offsetWidth;
-                    
-                    if (baseWidth > 0 && handleWidth > 0) {
-                        maxDisplacement = baseWidth / 2 - handleWidth / 2;
-                    } else {
-                        maxDisplacement = 82.5; // Safe fallback
-                    }
-                    
-                    maxDisplacement = Math.max(maxDisplacement, 10); // Ensure minimum
-                    
-                    console.log(`*** JOYSTICK INITIALIZED ***`);
-                    console.log(`Center: X=${joystickCenterX}, Y=${joystickCenterY}`);
-                    console.log(`Base size: ${baseWidth}x${joystickBase.offsetHeight}`);
-                    console.log(`Handle size: ${handleWidth}px`);
-                    console.log(`Max displacement: ${maxDisplacement}`);
-                    console.log(`Rect: left=${rect.left}, top=${rect.top}, width=${rect.width}, height=${rect.height}`);
-                    
-                    // Test center position calculation
-                    const testEvent = {
-                        type: 'test',
-                        clientX: joystickCenterX,
-                        clientY: joystickCenterY
-                    };
-                    console.log('Testing center position calculation...');
-                    const centerX = testEvent.clientX - joystickCenterX;
-                    const centerY = testEvent.clientY - joystickCenterY;
-                    console.log(`Center test: offset=(${centerX}, ${centerY}) - should be (0, 0)`);
-                      }, 200); // Give DOM time to fully render
-                  // Test server connection immediately after initialization
-                setTimeout(() => {
-                    console.log('Testing server connection...');
-                    testServerConnection();
-                }, 500);
-                
-                // Fallback: Ensure start button is always enabled after 1 second
-                setTimeout(() => {
+                    maxDisplacement = Math.max((rect.width / 2 - joystickHandle.offsetWidth / 2), 50);
+                    console.log(`Joystick geometry initialized: center(${joystickCenterX}, ${joystickCenterY}), radius=${maxDisplacement}`);
+                } else {
+                    // Fallback for geometry calculation
+                    setTimeout(() => {
+                        const newRect = joystickBase.getBoundingClientRect();
+                        joystickCenterX = newRect.left + newRect.width / 2;
+                        joystickCenterY = newRect.top + newRect.height / 2;
+                        maxDisplacement = Math.max((newRect.width / 2 - joystickHandle.offsetWidth / 2), 50);
+                        console.log(`Joystick geometry fallback: center(${joystickCenterX}, ${joystickCenterY}), radius=${maxDisplacement}`);
+                    }, 200);
+                }
+            }
+            
+            // Test connection but don't block operation
+            setTimeout(() => {
+                console.log('Starting connection test...');
+                testServerConnection();
+            }, 50); // Very quick start
+            
+            // Emergency status override
+            setTimeout(() => {
+                if (statusDisplay.textContent.includes('Waiting for connection')) {
+                    updateStatus('Ready for operation. Connection status unknown.');
+                    console.log('Emergency status override activated');
+                }
+            }, 1000);
+        }
+        
+        // Enhanced connection testing with better fallback
+        function testServerConnection() {
+            console.log('Testing connection to server...');
+            updateStatus('Testing connection...');
+            
+            // Quick timeout for faster fallback
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 1500); // Reduced to 1.5 seconds
+            
+            fetch('/control', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ action: 'ping' }),
+                signal: controller.signal
+            })
+            .then(response => {
+                clearTimeout(timeoutId);
+                console.log('Server response status:', response.status);
+                if (response.ok) {
+                    return response.json();
+                } else {
+                    throw new Error(`Server returned status ${response.status}`);
+                }
+            })
+            .then(data => {
+                console.log('Server connection successful:', data);
+                if (data.calibrated) {
+                    updateStatus('Connected. System ready. ESCs calibrated.');
+                    // Enable joystick at full opacity if calibrated
+                    const joystickBaseElement = document.getElementById('joystick-base');
+                    const stopButtonElement = document.getElementById('stop');
                     const startButtonElement = document.getElementById('start');
-                    if (startButtonElement && startButtonElement.disabled) {
-                        startButtonElement.disabled = false;
-                        console.log('Fallback: Start button force-enabled after 1 second');
-                        updateStatus('Ready. Press Start to calibrate ESCs.');
-                    }
-                }, 1000);
+                    
+                    if (joystickBaseElement) joystickBaseElement.style.opacity = 1;
+                    if (stopButtonElement) stopButtonElement.disabled = false;
+                    if (startButtonElement) startButtonElement.disabled = true;
+                } else {
+                    updateStatus('Connected. Press START to calibrate ESCs.');
+                    // Keep joystick accessible but semi-transparent
+                    const joystickBaseElement = document.getElementById('joystick-base');
+                    const stopButtonElement = document.getElementById('stop');
+                    const startButtonElement = document.getElementById('start');
+                    
+                    if (joystickBaseElement) joystickBaseElement.style.opacity = 0.7;
+                    if (stopButtonElement) stopButtonElement.disabled = true;
+                    if (startButtonElement) startButtonElement.disabled = false;
+                }
+            })
+            .catch(error => {
+                clearTimeout(timeoutId);
+                console.error('Server connection failed:', error);
+                
+                // Enable manual operation mode
+                updateStatus('Offline mode. START button available.');
                 
                 const joystickBaseElement = document.getElementById('joystick-base');
                 const stopButtonElement = document.getElementById('stop');
                 const startButtonElement = document.getElementById('start');
-                const statusDisplayElement = document.getElementById('status_display');
-
+                
+                // Keep joystick operational even without connection
                 if (joystickBaseElement) {
-                    joystickBaseElement.style.opacity = 0.5;
-                    // Initialize maxDisplacement safely
-                    const baseWidth = joystickBaseElement.offsetWidth;
-                    const handleWidth = joystickHandle.offsetWidth;
-                    
-                    console.log(`Initial: Base width=${baseWidth}, Handle width=${handleWidth}`);
-                    
-                    if (baseWidth > 0 && handleWidth > 0) {
-                        maxDisplacement = baseWidth / 2 - handleWidth / 2;
-                        console.log(`Calculated maxDisplacement: ${maxDisplacement}`);
-                    } else {
-                        console.log('Using default maxDisplacement due to zero dimensions');
-                    }                }
+                    joystickBaseElement.style.opacity = 0.6; // Dimmed but operational
+                    joystickBaseElement.style.pointerEvents = 'auto';
+                }
                 if (stopButtonElement) stopButtonElement.disabled = true;
                 if (startButtonElement) {
-                    startButtonElement.disabled = false; // Always enable start button
-                    console.log('Start button enabled');
+                    startButtonElement.disabled = false;
+                    console.log('Manual operation mode - START button ready');
                 }
-                if (statusDisplayElement) {
-                    statusDisplayElement.textContent = 'Initializing...';
-                    console.log('Status set to Initializing...');
-                }
-                
-                // Initialize state variables
-                isJoystickActive = false;
-                consecutiveZeroCommands = 0;
-                lastJoystickPosition = { x: 0, y: 0 };
-                
-                console.log('Joystick initialization complete');
-                
-            } catch (error) {
-                console.error('Error in DOMContentLoaded:', error);
-                updateStatus('Initialization error - please refresh page');
+            });
+        }
+          // Enhanced DOM initialization with immediate joystick setup
+        document.addEventListener('DOMContentLoaded', function(event) {
+            console.log('DOM fully loaded - starting enhanced initialization');
+            
+            // Verify all elements exist
+            if (!joystickBase || !joystickHandle || !startButton || !stopButton || !statusDisplay) {
+                console.error('Critical DOM elements missing');
+                return;
             }
+            
+            console.log('All DOM elements verified');
+            
+            // Immediate joystick enablement
+            joystickBase.style.opacity = 0.8;
+            joystickBase.style.pointerEvents = 'auto';
+            startButton.disabled = false;
+            
+            // Quick geometry setup
+            const rect = joystickBase.getBoundingClientRect();
+            if (rect.width > 0) {
+                joystickCenterX = rect.left + rect.width / 2;
+                joystickCenterY = rect.top + rect.height / 2;
+                maxDisplacement = Math.max((rect.width / 2 - joystickHandle.offsetWidth / 2), 50);
+                console.log('Immediate joystick geometry setup complete');
+            }
+            
+            // Start system initialization
+            setTimeout(() => {
+                initializeSystem();
+            }, 50);
         });
-
-        // Initial status update
-        updateStatus("System ready. Press 'Start Calibration'.");
+        
+        // Fallback initialization for window load
+        window.addEventListener('load', function() {
+            console.log('Window load fallback triggered');
+            setTimeout(() => {
+                // Emergency enablement if still waiting
+                if (startButton && startButton.disabled) {
+                    startButton.disabled = false;
+                    console.log('Emergency START button enablement');
+                }
+                
+                if (joystickBase && joystickBase.style.opacity < 0.5) {
+                    joystickBase.style.opacity = 0.7;
+                    joystickBase.style.pointerEvents = 'auto';
+                    console.log('Emergency joystick enablement');
+                }
+                
+                if (statusDisplay && statusDisplay.textContent.includes('Waiting')) {
+                    updateStatus('System ready. Connection status unknown.');
+                    console.log('Emergency status update');
+                }
+            }, 300);
+        });
+        
+        // Multiple initialization attempts
+        setTimeout(() => {
+            if (!joystickCenterX || maxDisplacement <= 0) {
+                console.log('Backup joystick initialization');
+                const rect = joystickBase.getBoundingClientRect();
+                joystickCenterX = rect.left + rect.width / 2;
+                joystickCenterY = rect.top + rect.height / 2;
+                maxDisplacement = Math.max((rect.width / 2 - joystickHandle.offsetWidth / 2), 50);
+            }
+        }, 500);
+        
+        setTimeout(() => {
+            if (!joystickCenterX || maxDisplacement <= 0) {
+                console.log('Final fallback joystick initialization');
+                joystickCenterX = 150; // Default center
+                joystickCenterY = 150;
+                maxDisplacement = 75; // Default radius
+                console.log('Using default joystick geometry');
+            }
+        }, 1000);
 
     </script>
 </body>
