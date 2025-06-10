@@ -4,7 +4,7 @@
 #include "MotorController.h" // Include the MotorController header
 // #include <LittleFS.h>    // For reading HTML file from filesystem (used by WebServerManager)
 #include "WebServerManager.h" // Include the new WebServerManager header
-#include "Logger.h"           // Include the new Logger header
+// #include "Logger.h"           // Logger disabled
 
 const char *AP_SSID = "PBL_server";
 const char *AP_PASSWORD = "PBL_pass";
@@ -18,16 +18,11 @@ const int RIGHT_MOTOR_reverse_PIN = 4;
 // LED pin definition (Pico W built-in LED)
 const int LED_PIN = LED_BUILTIN; // Built-in LED on Pico W
 
-// Create Logger instance (global or passed around)
-// For simplicity, let's make it global here, targeting Serial
-Logger logger(Serial, Logger::LOG_LEVEL_DEBUG); // Changed to DEBUG level for detailed monitoring
+// Create MotorController instance (no logger)
+MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN);
 
-// Create MotorController instance
-MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN, logger); // Pass all pins and logger
-
-// Create WebServerManager instance, passing the motorController
-// WebServerManager webServerManager(motorController); // Will need to pass logger too
-WebServerManager webServerManager(motorController, logger); // Updated constructor
+// Create WebServerManager instance (no logger)
+WebServerManager webServerManager(motorController);
 
 void setup() {
     Serial.begin(115200);
@@ -41,26 +36,27 @@ void setup() {
         delay(100);
     }
     Serial.println("Serial Test: Setup complete. Minimal functions.");
-      logger.logSystemBooting();
-    logger.info("Power LED turned ON - System powered up successfully.");
-    logger.logMotorControllerInit();
+    Serial.println("[BOOT] System booting...");
+    Serial.println("[POWER] LED turned ON - System powered up successfully.");
+    Serial.println("[MOTOR] Motor controller initializing...");
     motorController.attach(); // Attach should also use logger if it has messages
     
     // ESCキャリブレーションとパルス信号は手動実行のみ（自動実行しない）
-    logger.info("Motor controller attached. Pulse signals and ESC calibration must be started manually via web interface.");
-
-    logger.logAPInit();
+    Serial.println("[MOTOR] Motor controller attached. Pulse signals and ESC calibration must be started manually via web interface.");    Serial.println("[WIFI] AP initialization starting...");
     WiFi.mode(WIFI_AP);
     if (WiFi.softAP(AP_SSID, AP_PASSWORD)) {
-        logger.logAPStatus(true, AP_SSID, WiFi.softAPIP().toString().c_str());
+        Serial.print("[WIFI] AP started successfully: ");
+        Serial.print(AP_SSID);
+        Serial.print(" at IP: ");
+        Serial.println(WiFi.softAPIP());
         webServerManager.begin(); 
     } else {
-        logger.logAPStatus(false);
+        Serial.println("[ERROR] AP setup failed!");
         while (true) {
             delay(1000);
         }
     }
-    logger.logSetupComplete();
+    Serial.println("[SETUP] Setup complete!");
 }
 
 void loop() {

@@ -1,17 +1,15 @@
 #include "MotorController.h"
 #include <Arduino.h> // For Serial, delay, map, constrain
-// Logger will be passed if needed, or use a global one
 
 // ESC Pulse definitions from header are used as defaults or can be overridden.
 // We will use the member variables initialized by constructor or defaults.
 
-MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin, Logger& logger)
+MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin)
     : left_motor_pin_(left_motor_pin), left_motor_reverse_pin_(left_motor_reverse_pin),
       right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin),
       calibrated_(false),
       can_run_motors_(false), // ★ 追加: can_run_motors_ を false で初期化
       pulse_signals_started_(false), // ★ 追加: パルス信号開始フラグを false で初期化
-      logger_(logger),
       lastCommandTime_(0), // Initialize lastCommandTime_
       lastNonZeroCommandTime_(0), // Initialize lastNonZeroCommandTime_
       isMotorActive_(false), // Initialize isMotorActive_currentLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),  // 待機状態で1100μs
@@ -43,10 +41,8 @@ void MotorController::attach() {
     currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
     currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
     targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
-    targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
-
-    lastCommandTime_ = millis(); // Initialize on attach
-    logger_.info("MotorController: Servos attached. Pulse signals will start when Start button is pressed.");
+    targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;    lastCommandTime_ = millis(); // Initialize on attach
+    Serial.println("[MOTOR] Servos attached. Pulse signals will start when Start button is pressed.");
 }
 
 // ★ 追加: パルス信号開始メソッド
@@ -59,7 +55,7 @@ void MotorController::startPulseSignals() {
         rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
         
         pulse_signals_started_ = true;
-        logger_.info("MotorController: Pulse signals started. ESCs set to standby (1100μs), reverse signals OFF.");
+        Serial.println("[MOTOR] Pulse signals started. ESCs set to standby (1100μs), reverse signals OFF.");
     }
 }
 
@@ -67,21 +63,20 @@ void MotorController::startPulseSignals() {
 void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint16_t neutral_pulse) {
     // ★ 追加: キャリブレーション開始時にパルス信号を開始
     startPulseSignals();
-    
-    logger_.info("MotorController: Starting ESC calibration sequence...");// Step 1: Sending MAX pulse
-    logger_.debugf("Step 1: Sending MAX pulse (%dus).", max_pulse);
+      Serial.println("[MOTOR] Starting ESC calibration sequence...");// Step 1: Sending MAX pulse
+    Serial.printf("[MOTOR] Step 1: Sending MAX pulse (%dus).\n", max_pulse);
     leftMotor_.writeMicroseconds(max_pulse);
     leftMotorReverse_.writeMicroseconds(max_pulse);
     rightMotor_.writeMicroseconds(max_pulse);
     rightMotorReverse_.writeMicroseconds(max_pulse);
     delay(2000); // Delay from reference after MAX    // Step 2: Sending MIN pulse
-    logger_.debugf("Step 2: Sending MIN pulse (%dus).", min_pulse);
+    Serial.printf("[MOTOR] Step 2: Sending MIN pulse (%dus).\n", min_pulse);
     leftMotor_.writeMicroseconds(min_pulse);
     leftMotorReverse_.writeMicroseconds(min_pulse);
     rightMotor_.writeMicroseconds(min_pulse);
     rightMotorReverse_.writeMicroseconds(min_pulse);
     delay(3000); // Delay from reference after MIN    // Step 3: Sending NEUTRAL pulse to forward motors, OFF to reverse signals
-    logger_.debugf("Step 3: Sending NEUTRAL pulse (%dus) to forward, OFF (%dus) to reverse.", neutral_pulse, REVERSE_SIGNAL_OFF_US);
+    Serial.printf("[MOTOR] Step 3: Sending NEUTRAL pulse (%dus) to forward, OFF (%dus) to reverse.\n", neutral_pulse, REVERSE_SIGNAL_OFF_US);
     leftMotor_.writeMicroseconds(neutral_pulse);
     leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
     rightMotor_.writeMicroseconds(neutral_pulse);
@@ -93,7 +88,7 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
     currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
     currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
     targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
-    targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;    logger_.info("MotorController: ESC calibration sequence complete.");
+    targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;    Serial.println("[MOTOR] ESC calibration sequence complete.");
     calibrated_ = true; // Set calibration flag
     can_run_motors_ = true; // Enable motor driving after successful calibration
     delay(1000); // Give ESCs time to settle
@@ -102,11 +97,11 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
 // Implementation matches header declaration (with default arguments)
 void MotorController::drive(float joystick_x, float joystick_y, float joystick_radius) {
     if (!isCalibrated()) {
-        logger_.warn("MotorController: Drive command received but ESCs not calibrated. Ignoring.");
+        Serial.println("[MOTOR] Drive command received but ESCs not calibrated. Ignoring.");
         return;
     }
     if (!can_run_motors_) { // ★ 追加: モーター駆動が許可されていない場合は無視
-        logger_.warn("MotorController: Drive command received but motors are not allowed to run (post-stop). Ignoring.");
+        Serial.println("[MOTOR] Drive command received but motors are not allowed to run (post-stop). Ignoring.");
         // ターゲットパルスを停止状態に維持（stopMotors()が既に設定しているはずだが念のため）
         targetLeftPulse_ = esc_pulse_stop_us_;
         targetRightPulse_ = esc_pulse_stop_us_;
@@ -118,7 +113,7 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     // Since "joystick down" should mean "reverse", we use y_val directly (not -y_val)
       // Safety bounds checking to prevent division by zero or invalid values
     if (joystick_radius <= 0) {
-        logger_.warn("MotorController: Invalid joystick_radius, using default");
+        Serial.println("[MOTOR] Invalid joystick_radius, using default");
         joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
     }
     
@@ -132,18 +127,19 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     // Final normalization to ensure exact -1.0 to 1.0 range
     norm_y = constrain(norm_y, -1.0, 1.0);
     norm_x = constrain(norm_x, -1.0, 1.0);    // デバッグ情報を追加：座標系の確認
-    logger_.debugf("MotorController: Raw input joystick_x=%.2f joystick_y=%.2f norm_x=%.2f norm_y=%.2f", 
-                  joystick_x, joystick_y, norm_x, norm_y);// Check if this is a zero command (joystick at center) with improved threshold
+    Serial.printf("[MOTOR] Raw input joystick_x=%.2f joystick_y=%.2f norm_x=%.2f norm_y=%.2f\n", 
+                  joystick_x, joystick_y, norm_x, norm_y);
+    
+    // Check if this is a zero command (joystick at center) with improved threshold
     bool isZeroCommand = (abs(norm_x) < 0.03 && abs(norm_y) < 0.03); // Slightly smaller deadzone for better responsiveness
     
     // If motor is active and receiving zero command, check if we should ignore it temporarily
     if (isMotorActive_ && isZeroCommand) {
         unsigned long currentTime = millis();
-        if (currentTime - lastNonZeroCommandTime_ < ZERO_SIGNAL_IGNORE_MS) {
-            // Ignore zero command for short duration to handle communication glitches
+        if (currentTime - lastNonZeroCommandTime_ < ZERO_SIGNAL_IGNORE_MS) {            // Ignore zero command for short duration to handle communication glitches
             lastCommandTime_ = currentTime; // Update to prevent timeout
-            logger_.debugf("MotorController: Ignoring zero command during ignore period (%.2fms remaining)", 
-                          (float)(ZERO_SIGNAL_IGNORE_MS - (currentTime - lastNonZeroCommandTime_)));
+            Serial.printf("[MOTOR] Ignoring zero command during ignore period (%.2fms remaining)\n", 
+                         (float)(ZERO_SIGNAL_IGNORE_MS - (currentTime - lastNonZeroCommandTime_)));
             return;
         }
     }
@@ -167,8 +163,10 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     right_power = constrain(right_power, -1.0, 1.0);
 
     // デバッグ情報：パワー計算結果
-    logger_.debugf("MotorController: forward_power=%.2f turn_power=%.2f left_power=%.2f right_power=%.2f", 
-                  forward_power, turn_power, left_power, right_power);// 左モーターの信号計算
+    Serial.printf("[MOTOR] forward_power=%.2f turn_power=%.2f left_power=%.2f right_power=%.2f\n", 
+                  forward_power, turn_power, left_power, right_power);
+    
+    // 左モーターの信号計算
     if (left_power == 0) {
         // 停止: 1100μsパルス（停止信号）
         targetLeftPulse_ = esc_pulse_stop_us_; // 1100μs
@@ -177,10 +175,9 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         // 前進: 通常信号にパワーを送り、反転信号はOFF(1100μs)
         targetLeftPulse_ = map(left_power * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
         targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF    } else {
-        // 後進: 反転信号をON(1940μs)に設定し、通常信号で回転数制御
-        targetLeftPulse_ = map((-left_power) * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
+        // 後進: 反転信号をON(1940μs)に設定し、通常信号で回転数制御        targetLeftPulse_ = map((-left_power) * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
         targetLeftReversePulse_ = REVERSE_SIGNAL_ON_US; // 1940μs = ON（逆回転方向）
-        logger_.debugf("MotorController: LEFT REVERSE - power=%.2f mapped_power=%d forward_pulse=%dus reverse_pulse=%dus", 
+        Serial.printf("[MOTOR] LEFT REVERSE - power=%.2f mapped_power=%d forward_pulse=%dus reverse_pulse=%dus\n", 
                       left_power, (int)((-left_power) * 100), targetLeftPulse_, targetLeftReversePulse_);
     }
 
@@ -193,20 +190,22 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         // 前進: 通常信号にパワーを送り、反転信号はOFF(1100μs)
         targetRightPulse_ = map(right_power * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
         targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF    } else {
-        // 後進: 反転信号をON(1940μs)に設定し、通常信号で回転数制御
-        targetRightPulse_ = map((-right_power) * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
+        // 後進: 反転信号をON(1940μs)に設定し、通常信号で回転数制御        targetRightPulse_ = map((-right_power) * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
         targetRightReversePulse_ = REVERSE_SIGNAL_ON_US; // 1940μs = ON（逆回転方向）
-        logger_.debugf("MotorController: RIGHT REVERSE - power=%.2f mapped_power=%d forward_pulse=%dus reverse_pulse=%dus", 
-                      right_power, (int)((-right_power) * 100), targetRightPulse_, targetRightReversePulse_);
-    }// パルス値の制限
+        Serial.printf("[MOTOR] RIGHT REVERSE - power=%.2f mapped_power=%d forward_pulse=%dus reverse_pulse=%dus\n", 
+                      right_power, (int)((-right_power) * 100), targetRightPulse_, targetRightReversePulse_);    }
+    
+    // パルス値の制限
     targetLeftPulse_ = constrain(targetLeftPulse_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
     targetRightPulse_ = constrain(targetRightPulse_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
     targetLeftReversePulse_ = constrain(targetLeftReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
-    targetRightReversePulse_ = constrain(targetRightReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);lastCommandTime_ = millis(); // Update last command time
+    targetRightReversePulse_ = constrain(targetRightReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
+    
+    lastCommandTime_ = millis(); // Update last command time
     
     // デバッグログ：後進時の反転信号確認
     if (left_power < 0 || right_power < 0) {
-        logger_.debugf("MotorController: REVERSE detected - L_power:%.2f R_power:%.2f L_rev:%dus R_rev:%dus", 
+        Serial.printf("[MOTOR] REVERSE detected - L_power:%.2f R_power:%.2f L_rev:%dus R_rev:%dus\n", 
                       left_power, right_power, targetLeftReversePulse_, targetRightReversePulse_);
     }
     
@@ -217,11 +216,11 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
 void MotorController::stopMotors() {
     // ★ 追加: パルス信号が開始されていない場合は何もしない
     if (!pulse_signals_started_) {
-        logger_.warn("MotorController: stopMotors called but pulse signals not started. Ignoring.");
+        Serial.println("[MOTOR] stopMotors called but pulse signals not started. Ignoring.");
         return;
     }
     
-    logger_.info("MotorController: Stopping motors (setting targets and current to neutral/OFF).");
+    Serial.println("[MOTOR] Stopping motors (setting targets and current to neutral/OFF).");
     targetLeftPulse_ = esc_pulse_stop_us_;
     targetRightPulse_ = esc_pulse_stop_us_;
     targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;  // 反転信号をOFF(1100μs)に設定
@@ -243,7 +242,7 @@ void MotorController::stopMotors() {
 void MotorController::setRawPulse(int left_pulse, int right_pulse) {
     // ★ 追加: パルス信号が開始されていない場合は何もしない
     if (!pulse_signals_started_) {
-        logger_.warn("MotorController: setRawPulse called but pulse signals not started. Ignoring.");
+        Serial.println("[MOTOR] setRawPulse called but pulse signals not started. Ignoring.");
         return;
     }
     
@@ -292,10 +291,9 @@ void MotorController::update() {
     }
     
     // Check for command timeout
-    if (millis() - lastCommandTime_ > COMMAND_TIMEOUT_MS) {
-        if (targetLeftPulse_ != esc_pulse_stop_us_ || targetRightPulse_ != esc_pulse_stop_us_ || 
+    if (millis() - lastCommandTime_ > COMMAND_TIMEOUT_MS) {        if (targetLeftPulse_ != esc_pulse_stop_us_ || targetRightPulse_ != esc_pulse_stop_us_ || 
             targetLeftReversePulse_ != REVERSE_SIGNAL_OFF_US || targetRightReversePulse_ != REVERSE_SIGNAL_OFF_US) {
-            logger_.warn("MotorController: Command timeout! Stopping motors.");
+            Serial.println("[MOTOR] Command timeout! Stopping motors.");
             targetLeftPulse_ = esc_pulse_stop_us_;
             targetRightPulse_ = esc_pulse_stop_us_;
             targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
@@ -369,9 +367,9 @@ bool MotorController::canRunMotors() {
 void MotorController::setCanRunMotors(bool can_run) {
     can_run_motors_ = can_run;
     if (can_run) {
-        logger_.info("MotorController: Motor run explicitly enabled.");
+        Serial.println("[MOTOR] Motor run explicitly enabled.");
     } else {
-        logger_.info("MotorController: Motor run explicitly disabled.");
+        Serial.println("[MOTOR] Motor run explicitly disabled.");
         // モーター駆動が無効化された場合、安全のためにモーターを停止させる
         // stopMotors(); // ここで stopMotors を呼ぶと、意図しない二重呼び出しやロジックの複雑化を招く可能性あり。
         // WebServerManager側で Start/Stop の状態管理と合わせて呼び出す方が明確かもしれない。

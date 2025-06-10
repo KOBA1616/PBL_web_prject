@@ -3,7 +3,6 @@
 
 #include <Arduino.h>
 #include <Servo.h>
-#include "Logger.h" // Include Logger header
 
 // Default ESC Pulse definitions
 const uint16_t DEFAULT_ESC_PULSE_STOP_US = 1100;  // 停止時は1100μs
@@ -21,7 +20,7 @@ static const unsigned long ZERO_SIGNAL_IGNORE_MS = 300; // Ignore zero signals f
 
 class MotorController {
 public:
-    MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin, Logger& logger); // Added reverse pins
+    MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin); // Removed Logger parameter
     void attach();
     void startPulseSignals(); // ★ 追加: パルス信号開始メソッド
     void calibrateESCs(uint16_t max_pulse = DEFAULT_ESC_PULSE_FORWARD_HIGH_US,
@@ -45,7 +44,6 @@ private:
     int right_motor_reverse_pin_;    bool calibrated_ = false; // New flag for calibration status
     bool can_run_motors_ = false; // ★ 追加: モーター駆動許可フラグ
     bool pulse_signals_started_ = false; // ★ 追加: パルス信号開始フラグ
-    Logger& logger_; // Added logger reference
     unsigned long lastCommandTime_; // Last time a command was received
     unsigned long lastNonZeroCommandTime_; // Last time a non-zero command was received
     bool isMotorActive_; // Flag to track if motors are actively running
