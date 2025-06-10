@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pico W 接続テスト</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f0f0f0;
+        }
+        
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 10px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        button {
+            padding: 12px 24px;
+            margin: 5px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        
+        .primary-btn {
+            background: #007cba;
+            color: white;
+        }
+        
+        .primary-btn:hover {
+            background: #005a87;
+        }
+        
+        .test-btn {
+            background: #28a745;
+            color: white;
+        }
+        
+        .test-btn:hover {
+            background: #1e7e34;
+        }
+        
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+        
+        .log {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 14px;
+            max-height: 200px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
+    <h1>Pico W モータ制御システム 接続テスト</h1>
+    
+    <div class="test-section">
+        <h2>接続状態</h2>
+        <div id="connection-status" class="status info">テスト準備完了</div>
+        <button id="test-connection" class="test-btn">接続テスト実行</button>
+        <button id="clear-log" class="test-btn">ログクリア</button>
+    </div>
+    
+    <div class="test-section">
+        <h2>システム制御</h2>
+        <button id="start-calibration" class="primary-btn">Start Calibration</button>
+        <button id="stop-motors" class="primary-btn">Stop Motors</button>
+        <button id="ping-server" class="primary-btn">Ping Server</button>
+    </div>
+    
+    <div class="test-section">
+        <h2>アクセス情報</h2>
+        <p><strong>WiFi:</strong> PBL_server (パスワード: PBL_pass)</p>
+        <p><strong>URL:</strong> 
+            <a href="http://192.168.4.1/" target="_blank">http://192.168.4.1/</a> または 
+            <a href="http://192.168.42.1/" target="_blank">http://192.168.42.1/</a>
+        </p>
+    </div>
+    
+    <div class="test-section">
+        <h2>通信ログ</h2>
+        <div id="log" class="log">ログ表示領域\n</div>
+    </div>
+
+    <script>
+        const connectionStatus = document.getElementById('connection-status');
+        const logArea = document.getElementById('log');
+        
+        function updateStatus(message, type = 'info') {
+            connectionStatus.textContent = message;
+            connectionStatus.className = `status ${type}`;
+            addLog(`[STATUS] ${message}`);
+        }
+        
+        function addLog(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            logArea.textContent += `[${timestamp}] ${message}\n`;
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+        
+        function sendCommand(action, data = {}) {
+            addLog(`送信: ${action} ${JSON.stringify(data)}`);
+            
+            const requestData = { action, ...data };
+            
+            return fetch('/control', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(requestData)
+            })
+            .then(response => {
+                addLog(`応答ステータス: ${response.status}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                return response.json();
+            })
+            .then(data => {
+                addLog(`応答データ: ${JSON.stringify(data, null, 2)}`);
+                return data;
+            })
+            .catch(error => {
+                addLog(`エラー: ${error.message}`);
+                throw error;
+            });
+        }
+        
+        // 接続テスト
+        document.getElementById('test-connection').addEventListener('click', () => {
+            updateStatus('接続テスト中...', 'info');
+            
+            sendCommand('ping')
+                .then(data => {
+                    if (data.calibrated) {
+                        updateStatus('接続成功 - システム準備完了（キャリブレーション済み）', 'success');
+                    } else {
+                        updateStatus('接続成功 - キャリブレーションが必要', 'success');
+                    }
+                })
+                .catch(error => {
+                    updateStatus(`接続失敗: ${error.message}`, 'error');
+                });
+        });
+        
+        // Start Calibration
+        document.getElementById('start-calibration').addEventListener('click', () => {
+            updateStatus('キャリブレーション開始中...', 'info');
+            
+            sendCommand('start')
+                .then(data => {
+                    updateStatus('キャリブレーション完了', 'success');
+                })
+                .catch(error => {
+                    updateStatus(`キャリブレーション失敗: ${error.message}`, 'error');
+                });
+        });
+        
+        // Stop Motors
+        document.getElementById('stop-motors').addEventListener('click', () => {
+            updateStatus('モータ停止中...', 'info');
+            
+            sendCommand('stop')
+                .then(data => {
+                    updateStatus('モータ停止完了', 'success');
+                })
+                .catch(error => {
+                    updateStatus(`モータ停止失敗: ${error.message}`, 'error');
+                });
+        });
+        
+        // Ping Server
+        document.getElementById('ping-server').addEventListener('click', () => {
+            updateStatus('サーバーPing中...', 'info');
+            
+            sendCommand('ping')
+                .then(data => {
+                    updateStatus('サーバーPing成功', 'success');
+                })
+                .catch(error => {
+                    updateStatus(`サーバーPing失敗: ${error.message}`, 'error');
+                });
+        });
+        
+        // ログクリア
+        document.getElementById('clear-log').addEventListener('click', () => {
+            logArea.textContent = 'ログクリア\n';
+            updateStatus('準備完了', 'info');
+        });
+        
+        // ページロード時の自動テスト
+        window.addEventListener('load', () => {
+            addLog('ページ読み込み完了');
+            updateStatus('自動接続テスト実行中...', 'info');
+            
+            setTimeout(() => {
+                sendCommand('ping')
+                    .then(data => {
+                        updateStatus('自動接続テスト成功', 'success');
+                    })
+                    .catch(error => {
+                        updateStatus('自動接続テスト失敗 - 手動でテストしてください', 'error');
+                    });
+            }, 1000);
+        });
+    </script>
+</body>
+</html>

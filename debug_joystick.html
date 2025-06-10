@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Joystick Debug Test</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: #2c2c2c;
+            color: white;
+        }
+        
+        #joystick-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 20px 0;
+        }
+        
+        #joystick-base {
+            width: 200px;
+            height: 200px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #444 0%, #222 100%);
+            border: 3px solid #666;
+            position: relative;
+            cursor: pointer;
+        }
+        
+        #joystick-handle {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #0af 0%, #08d 100%);
+            border: 2px solid #fff;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            cursor: grab;
+            z-index: 10;
+        }
+        
+        #joystick-handle:active {
+            cursor: grabbing;
+        }
+        
+        #debug-info {
+            background: #333;
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+            font-family: monospace;
+            line-height: 1.4;
+        }
+        
+        .info-section {
+            margin: 10px 0;
+            padding: 10px;
+            background: #444;
+            border-radius: 4px;
+        }
+        
+        .highlight {
+            color: #0af;
+            font-weight: bold;
+        }
+        
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            background: #0af;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background: #08d;
+        }
+    </style>
+</head>
+<body>
+    <h1>Joystick Coordinate Debug Test</h1>
+    
+    <div id="joystick-container">
+        <div id="joystick-base">
+            <div id="joystick-handle"></div>
+        </div>
+    </div>
+    
+    <div>
+        <button onclick="clearDebugLog()">Clear Debug</button>
+        <button onclick="testCenterPosition()">Test Center</button>
+        <button onclick="logJoystickInfo()">Log Joystick Info</button>
+    </div>
+    
+    <div id="debug-info">
+        <div class="info-section">
+            <h3>Initialization Info</h3>
+            <div id="init-info">Not initialized</div>
+        </div>
+        
+        <div class="info-section">
+            <h3>Current Position</h3>
+            <div id="position-info">No movement detected</div>
+        </div>
+        
+        <div class="info-section">
+            <h3>Event Log</h3>
+            <div id="event-log">Waiting for events...</div>
+        </div>
+    </div>
+
+    <script>
+        const joystickBase = document.getElementById('joystick-base');
+        const joystickHandle = document.getElementById('joystick-handle');
+        const initInfo = document.getElementById('init-info');
+        const positionInfo = document.getElementById('position-info');
+        const eventLog = document.getElementById('event-log');
+
+        let isDragging = false;
+        let joystickCenterX, joystickCenterY;
+        let maxDisplacement;
+        let eventCount = 0;
+
+        function logEvent(message) {
+            eventCount++;
+            const timestamp = new Date().toLocaleTimeString();
+            const newEntry = `[${eventCount}] ${timestamp}: ${message}<br>`;
+            eventLog.innerHTML = newEntry + eventLog.innerHTML;
+            
+            // Keep only last 20 entries
+            const entries = eventLog.innerHTML.split('<br>');
+            if (entries.length > 20) {
+                eventLog.innerHTML = entries.slice(0, 20).join('<br>');
+            }
+        }
+
+        function initializeJoystick() {
+            try {
+                const rect = joystickBase.getBoundingClientRect();
+                joystickCenterX = rect.left + rect.width / 2;
+                joystickCenterY = rect.top + rect.height / 2;
+                
+                const baseWidth = joystickBase.offsetWidth;
+                const handleWidth = joystickHandle.offsetWidth;
+                
+                maxDisplacement = Math.max((baseWidth / 2 - handleWidth / 2), 10);
+                
+                initInfo.innerHTML = `
+                    <span class="highlight">Center:</span> X=${joystickCenterX.toFixed(1)}, Y=${joystickCenterY.toFixed(1)}<br>
+                    <span class="highlight">Base Size:</span> ${baseWidth}x${rect.height}<br>
+                    <span class="highlight">Handle Size:</span> ${handleWidth}px<br>
+                    <span class="highlight">Max Displacement:</span> ${maxDisplacement.toFixed(1)}px<br>
+                    <span class="highlight">Rect:</span> left=${rect.left.toFixed(1)}, top=${rect.top.toFixed(1)}
+                `;
+                
+                logEvent(`Joystick initialized: center(${joystickCenterX.toFixed(1)}, ${joystickCenterY.toFixed(1)}), maxDisp=${maxDisplacement.toFixed(1)}`);
+                return true;
+            } catch (error) {
+                logEvent(`Initialization error: ${error.message}`);
+                return false;
+            }
+        }
+
+        function calculatePosition(event) {
+            if (!joystickCenterX || !joystickCenterY || maxDisplacement <= 0) {
+                logEvent('Joystick not initialized, reinitializing...');
+                if (!initializeJoystick()) {
+                    return null;
+                }
+            }
+
+            let clientX, clientY;
+            if (event.type.startsWith('touch')) {
+                if (event.touches.length === 0) return null;
+                clientX = event.touches[0].clientX;
+                clientY = event.touches[0].clientY;
+            } else {
+                clientX = event.clientX;
+                clientY = event.clientY;
+            }
+
+            // Calculate relative position from joystick center
+            let x = clientX - joystickCenterX;
+            let y = clientY - joystickCenterY;
+
+            // Constrain to circle boundary
+            let angle = Math.atan2(y, x);
+            let distance = Math.min(Math.sqrt(x*x + y*y), maxDisplacement);
+
+            let handleX = distance * Math.cos(angle);
+            let handleY = distance * Math.sin(angle);
+
+            // Update visual position
+            joystickHandle.style.transform = `translate(${handleX}px, ${handleY}px)`;
+
+            // Update position info
+            const angleDegrees = (angle * 180 / Math.PI + 360) % 360;
+            positionInfo.innerHTML = `
+                <span class="highlight">Mouse:</span> (${clientX.toFixed(1)}, ${clientY.toFixed(1)})<br>
+                <span class="highlight">Raw Offset:</span> (${x.toFixed(1)}, ${y.toFixed(1)})<br>
+                <span class="highlight">Handle Pos:</span> (${handleX.toFixed(1)}, ${handleY.toFixed(1)})<br>
+                <span class="highlight">Distance:</span> ${distance.toFixed(1)}px<br>
+                <span class="highlight">Angle:</span> ${angleDegrees.toFixed(1)}°<br>
+                <span class="highlight">Normalized:</span> X=${(handleX/maxDisplacement).toFixed(3)}, Y=${(handleY/maxDisplacement).toFixed(3)}
+            `;
+
+            return {
+                clientX, clientY, x, y, handleX, handleY, distance, angle, angleDegrees
+            };
+        }
+
+        function onDragStart(event) {
+            logEvent(`Drag start: ${event.type}`);
+            isDragging = true;
+            joystickHandle.style.cursor = 'grabbing';
+            
+            event.stopPropagation();
+            
+            const position = calculatePosition(event);
+            if (position) {
+                logEvent(`Initial position: handle(${position.handleX.toFixed(1)}, ${position.handleY.toFixed(1)}), distance=${position.distance.toFixed(1)}`);
+            }
+            
+            document.addEventListener('mousemove', onDrag);
+            document.addEventListener('mouseup', onDragEnd);
+            document.addEventListener('touchmove', onDrag, { passive: false });
+            document.addEventListener('touchend', onDragEnd);
+            event.preventDefault();
+        }
+
+        function onDrag(event) {
+            if (!isDragging) return;
+            
+            const position = calculatePosition(event);
+            if (position) {
+                // Only log significant movements to avoid spam
+                if (Math.abs(position.handleX) > 5 || Math.abs(position.handleY) > 5) {
+                    logEvent(`Drag: handle(${position.handleX.toFixed(1)}, ${position.handleY.toFixed(1)}), angle=${position.angleDegrees.toFixed(0)}°`);
+                }
+            }
+            
+            event.preventDefault();
+        }
+
+        function onDragEnd() {
+            if (!isDragging) return;
+            
+            logEvent('Drag end - returning to center');
+            isDragging = false;
+            joystickHandle.style.cursor = 'grab';
+            joystickHandle.style.transform = 'translate(0px, 0px)';
+            
+            positionInfo.innerHTML = '<span class="highlight">Position:</span> Center (0, 0)';
+            
+            document.removeEventListener('mousemove', onDrag);
+            document.removeEventListener('mouseup', onDragEnd);
+            document.removeEventListener('touchmove', onDrag);
+            document.removeEventListener('touchend', onDragEnd);
+        }
+
+        function clearDebugLog() {
+            eventLog.innerHTML = 'Debug log cleared...';
+            eventCount = 0;
+        }
+
+        function testCenterPosition() {
+            logEvent('Testing center position calculation');
+            
+            // Create a synthetic event at joystick center
+            const syntheticEvent = {
+                type: 'mousedown',
+                clientX: joystickCenterX,
+                clientY: joystickCenterY,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            };
+            
+            const position = calculatePosition(syntheticEvent);
+            if (position) {
+                logEvent(`Center test result: handle(${position.handleX.toFixed(3)}, ${position.handleY.toFixed(3)})`);
+            }
+        }
+
+        function logJoystickInfo() {
+            const rect = joystickBase.getBoundingClientRect();
+            logEvent(`Current joystick info: rect(${rect.left.toFixed(1)}, ${rect.top.toFixed(1)}, ${rect.width}x${rect.height})`);
+            logEvent(`Center coords: (${joystickCenterX}, ${joystickCenterY}), maxDisp: ${maxDisplacement}`);
+        }
+
+        // Set up event listeners
+        joystickHandle.addEventListener('mousedown', onDragStart);
+        joystickHandle.addEventListener('touchstart', onDragStart, { passive: false });
+        
+        joystickBase.addEventListener('mousedown', function(event) {
+            if (event.target === joystickBase && !isDragging) {
+                logEvent('Base clicked - moving handle to click position');
+                onDragStart(event);
+            }
+        });
+        
+        joystickBase.addEventListener('touchstart', function(event) {
+            if (event.target === joystickBase && !isDragging) {
+                logEvent('Base touched - moving handle to touch position');
+                onDragStart(event);
+            }
+        }, { passive: false });
+
+        // Initialize on page load
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                if (initializeJoystick()) {
+                    logEvent('Page loaded and joystick initialized successfully');
+                } else {
+                    logEvent('Failed to initialize joystick on page load');
+                }
+            }, 100);
+        });
+
+        // Re-initialize on window resize
+        window.addEventListener('resize', () => {
+            setTimeout(initializeJoystick, 100);
+        });
+    </script>
+</body>
+</html>

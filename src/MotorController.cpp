@@ -112,20 +112,30 @@ void MotorController::drive(float x_val, float y_val, float max_joystick_displac
         targetRightPulse_ = esc_pulse_stop_us_;
         lastCommandTime_ = millis(); // タイムアウトを防ぐ
         return;
-    }    // Normalize joystick input to -1.0 to 1.0 range
+    }    // Normalize joystick input to -1.0 to 1.0 range with bounds checking
     // JS coordinate system: positive Y is "down", negative Y is "up"
     // Motor control: positive norm_y = forward, negative norm_y = reverse
     // Since "joystick down" should mean "reverse", we use y_val directly (not -y_val)
+    
+    // Safety bounds checking to prevent division by zero or invalid values
+    if (max_joystick_displacement <= 0) {
+        logger_.warn("MotorController: Invalid max_joystick_displacement, using default");
+        max_joystick_displacement = DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
+    }
+    
     float norm_y = y_val / max_joystick_displacement; // Positive Y (down) = positive norm_y = reverse
     float norm_x = x_val / max_joystick_displacement;
 
+    // Apply stricter bounds checking
+    norm_y = constrain(norm_y, -1.2, 1.2); // Allow slight overflow for robustness
+    norm_x = constrain(norm_x, -1.2, 1.2);
+    
+    // Final normalization to ensure exact -1.0 to 1.0 range
     norm_y = constrain(norm_y, -1.0, 1.0);
-    norm_x = constrain(norm_x, -1.0, 1.0);    // デバッグ情報を追加：座標系の確認
+    norm_x = constrain(norm_x, -1.0, 1.0);// デバッグ情報を追加：座標系の確認
     logger_.debugf("MotorController: Raw input x_val=%.2f y_val=%.2f norm_x=%.2f norm_y=%.2f", 
-                  x_val, y_val, norm_x, norm_y);
-
-    // Check if this is a zero command (joystick at center)
-    bool isZeroCommand = (abs(norm_x) < 0.05 && abs(norm_y) < 0.05); // Small deadzone for center position
+                  x_val, y_val, norm_x, norm_y);    // Check if this is a zero command (joystick at center) with improved threshold
+    bool isZeroCommand = (abs(norm_x) < 0.03 && abs(norm_y) < 0.03); // Slightly smaller deadzone for better responsiveness
     
     // If motor is active and receiving zero command, check if we should ignore it temporarily
     if (isMotorActive_ && isZeroCommand) {
@@ -133,6 +143,8 @@ void MotorController::drive(float x_val, float y_val, float max_joystick_displac
         if (currentTime - lastNonZeroCommandTime_ < ZERO_SIGNAL_IGNORE_MS) {
             // Ignore zero command for short duration to handle communication glitches
             lastCommandTime_ = currentTime; // Update to prevent timeout
+            logger_.debugf("MotorController: Ignoring zero command during ignore period (%.2fms remaining)", 
+                          (float)(ZERO_SIGNAL_IGNORE_MS - (currentTime - lastNonZeroCommandTime_)));
             return;
         }
     }
@@ -347,6 +359,11 @@ void MotorController::update() {
 // New method implementation
 bool MotorController::isCalibrated() {
     return calibrated_;
+}
+
+// New method implementation
+bool MotorController::canRunMotors() {
+    return can_run_motors_;
 }
 
 // ★ 追加: setCanRunMotors メソッドの実装

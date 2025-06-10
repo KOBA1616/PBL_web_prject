@@ -28,9 +28,9 @@ public:
                        uint16_t min_pulse = DEFAULT_ESC_PULSE_REVERSE_HIGH_US,
                        uint16_t neutral_pulse = DEFAULT_ESC_PULSE_STOP_US);
     void drive(float x_val, float y_val, float max_joystick_displacement = DEFAULT_MAX_JOYSTICK_DISPLACEMENT);
-    void stopMotors();
-    void setRawPulse(int left_pulse, int right_pulse); // For direct pulse control if needed
+    void stopMotors();    void setRawPulse(int left_pulse, int right_pulse); // For direct pulse control if needed
     bool isCalibrated(); // New method to check calibration status
+    bool canRunMotors(); // New method to check if motors can run
     void update(); // New method for smoothing
     void setCanRunMotors(bool can_run); // ★ 追加: モーター駆動許可フラグ設定メソッド
 

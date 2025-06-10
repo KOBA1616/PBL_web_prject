@@ -123,10 +123,14 @@
 
         let isDragging = false;
         let joystickCenterX, joystickCenterY;
-        let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2; // Correct calculation
-
-        let lastSentTime = 0;
-        const sendInterval = 100; // Milliseconds
+        let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2; // Correct calculation        let lastSentTime = 0;
+        const sendInterval = 50; // Milliseconds (increased frequency for smoother control)  
+        const minSendInterval = 30; // Minimum interval for rapid movements
+        const maxSendInterval = 100; // Maximum interval for slow movements
+        let consecutiveZeroCommands = 0;
+        let isJoystickActive = false;
+        let lastJoystickPosition = { x: 0, y: 0 };
+        const POSITION_THRESHOLD = 2; // Minimum movement threshold in pixels
 
         function updateStatus(message) {
             statusDisplay.textContent = message;
@@ -153,15 +157,20 @@
                     });
                 }
                 return response.json(); // Expect JSON response from server
-            })
-            .then(data => {
+            })            .then(data => {
                 console.log('Success:', data);
-                if (data && data.status) {
+                // Check if data is null or undefined
+                if (!data) {
+                    statusDisplay.textContent = 'Warning: Server returned empty response';
+                    return;
+                }
+                
+                if (data.status) {
                     statusDisplay.textContent = data.status;
                 } else {
                     statusDisplay.textContent = 'Command sent, no specific status.';
-                }                // Update UI based on calibration status and motor enable status
-                if (typeof data.calibrated !== 'undefined' || typeof data.motors_enabled !== 'undefined') {
+                }// Update UI based on calibration status and motor enable status
+                if (data && (typeof data.calibrated !== 'undefined' || typeof data.motors_enabled !== 'undefined')) {
                     const isCalibrated = data.calibrated || false;
                     const motorsEnabled = data.motors_enabled || false;
                     
