@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <WiFi.h>        // For Pico W WiFi
 #include "MotorController.h" // Include the MotorController header
+#include "MotionProcessor.h" // Include the MotionProcessor header
 // #include <LittleFS.h>    // For reading HTML file from filesystem (used by WebServerManager)
 #include "WebServerManager.h" // Include the new WebServerManager header
 // #include "Logger.h"           // Logger disabled
@@ -21,8 +22,11 @@ const int LED_PIN = LED_BUILTIN; // Built-in LED on Pico W
 // Create MotorController instance (no logger)
 MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN);
 
-// Create WebServerManager instance (no logger)
-WebServerManager webServerManager(motorController);
+// Create MotionProcessor instance
+MotionProcessor motionProcessor(motorController);
+
+// Create WebServerManager instance (with MotionProcessor)
+WebServerManager webServerManager(motorController, motionProcessor);
 
 void setup() {
     Serial.begin(115200);

@@ -200,8 +200,7 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     targetRightPulse_ = constrain(targetRightPulse_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
     targetLeftReversePulse_ = constrain(targetLeftReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
     targetRightReversePulse_ = constrain(targetRightReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
-    
-    lastCommandTime_ = millis(); // Update last command time
+      lastCommandTime_ = millis(); // Update last command time
     
     // デバッグログ：後進時の反転信号確認
     if (left_power < 0 || right_power < 0) {
@@ -209,8 +208,20 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
                       left_power, right_power, targetLeftReversePulse_, targetRightReversePulse_);
     }
     
-    // Do not write to motors directly here, update() will handle it
-    // logger_.debugf("MotorController: New targets L:%d R:%d", targetLeftPulse_, targetRightPulse_);
+    // ★ スムージング処理を削除：即座にターゲット値を現在値に反映
+    currentLeftPulse_ = targetLeftPulse_;
+    currentRightPulse_ = targetRightPulse_;
+    currentLeftReversePulse_ = targetLeftReversePulse_;
+    currentRightReversePulse_ = targetRightReversePulse_;
+    
+    // 即座にモーターに出力
+    leftMotor_.writeMicroseconds(currentLeftPulse_);
+    leftMotorReverse_.writeMicroseconds(currentLeftReversePulse_);
+    rightMotor_.writeMicroseconds(currentRightPulse_);
+    rightMotorReverse_.writeMicroseconds(currentRightReversePulse_);
+    
+    Serial.printf("[MOTOR] Immediate output: L=%dus L_rev=%dus R=%dus R_rev=%dus\n", 
+                  currentLeftPulse_, currentLeftReversePulse_, currentRightPulse_, currentRightReversePulse_);
 }
 
 void MotorController::stopMotors() {
@@ -239,7 +250,7 @@ void MotorController::stopMotors() {
     can_run_motors_ = false; // ★ 追加: ストップ時にモーター駆動を禁止
 }
 
-void MotorController::setRawPulse(int left_pulse, int right_pulse) {
+void MotorController::setRawPulse(int left_pulse, bool left_dir, int right_pulse, bool right_dir) {
     // ★ 追加: パルス信号が開始されていない場合は何もしない
     if (!pulse_signals_started_) {
         Serial.println("[MOTOR] setRawPulse called but pulse signals not started. Ignoring.");
@@ -247,41 +258,49 @@ void MotorController::setRawPulse(int left_pulse, int right_pulse) {
     }
     
     // This method bypasses smoothing and sets targets directly, then updates current pulses.
-    // For the new system, we assume positive values are forward, negative are reverse
-    if (left_pulse >= esc_pulse_stop_us_) {
-        // Forward direction
-        targetLeftPulse_ = constrain(left_pulse, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
-        targetLeftReversePulse_ = esc_pulse_stop_us_;
-        currentLeftPulse_ = targetLeftPulse_;
-        currentLeftReversePulse_ = targetLeftReversePulse_;
+    // left_dir: true = 前進, false = 後進
+    // right_dir: true = 前進, false = 後進
+    
+    Serial.printf("[MOTOR] setRawPulse called: L_pulse=%d L_dir=%s R_pulse=%d R_dir=%s\n", 
+                  left_pulse, left_dir ? "FWD" : "REV", right_pulse, right_dir ? "FWD" : "REV");
+    
+    // 左モーターの設定
+    if (left_dir) {
+        // 前進方向
+        targetLeftPulse_ = constrain(left_pulse + esc_pulse_stop_us_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
+        targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
     } else {
-        // Reverse direction
-        targetLeftPulse_ = esc_pulse_stop_us_;
-        targetLeftReversePulse_ = constrain(esc_pulse_stop_us_ + (esc_pulse_stop_us_ - left_pulse), esc_pulse_stop_us_, esc_pulse_forward_high_us_);
-        currentLeftPulse_ = targetLeftPulse_;
-        currentLeftReversePulse_ = targetLeftReversePulse_;
+        // 後進方向
+        targetLeftPulse_ = constrain(left_pulse + esc_pulse_stop_us_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
+        targetLeftReversePulse_ = REVERSE_SIGNAL_ON_US;
     }
     
-    if (right_pulse >= esc_pulse_stop_us_) {
-        // Forward direction
-        targetRightPulse_ = constrain(right_pulse, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
-        targetRightReversePulse_ = esc_pulse_stop_us_;
-        currentRightPulse_ = targetRightPulse_;
-        currentRightReversePulse_ = targetRightReversePulse_;
+    // 右モーターの設定
+    if (right_dir) {
+        // 前進方向
+        targetRightPulse_ = constrain(right_pulse + esc_pulse_stop_us_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
+        targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
     } else {
-        // Reverse direction
-        targetRightPulse_ = esc_pulse_stop_us_;
-        targetRightReversePulse_ = constrain(esc_pulse_stop_us_ + (esc_pulse_stop_us_ - right_pulse), esc_pulse_stop_us_, esc_pulse_forward_high_us_);
-        currentRightPulse_ = targetRightPulse_;
-        currentRightReversePulse_ = targetRightReversePulse_;
+        // 後進方向
+        targetRightPulse_ = constrain(right_pulse + esc_pulse_stop_us_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
+        targetRightReversePulse_ = REVERSE_SIGNAL_ON_US;
     }
     
+    // 現在値も即座に更新（スムージングをバイパス）
+    currentLeftPulse_ = targetLeftPulse_;
+    currentLeftReversePulse_ = targetLeftReversePulse_;
+    currentRightPulse_ = targetRightPulse_;
+    currentRightReversePulse_ = targetRightReversePulse_;
+    
+    // 実際にモーターに送信
     leftMotor_.writeMicroseconds(currentLeftPulse_);
     leftMotorReverse_.writeMicroseconds(currentLeftReversePulse_);
     rightMotor_.writeMicroseconds(currentRightPulse_);
     rightMotorReverse_.writeMicroseconds(currentRightReversePulse_);
+    
     lastCommandTime_ = millis(); // Update last command time
-    // logger_.debugf("MotorController: Raw pulse set L:%d R:%d", currentLeftPulse_, currentRightPulse_);
+    Serial.printf("[MOTOR] Raw pulse applied: L=%dus L_rev=%dus R=%dus R_rev=%dus\n", 
+                  currentLeftPulse_, currentLeftReversePulse_, currentRightPulse_, currentRightReversePulse_);
 }
 
 void MotorController::update() {

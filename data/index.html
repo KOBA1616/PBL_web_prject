@@ -194,12 +194,77 @@
                 document.getElementById('stop_button').disabled = true;
                 document.getElementById('start_button').disabled = false; // Allow trying to start again
             });
+        }        // New joystick coordinate sending function
+        function sendJoystickCoordinates(x, y) {
+            const statusDisplay = document.getElementById('status_display');
+            
+            // Send coordinates directly in new format
+            let body = { x: Math.round(x), y: Math.round(y) };
+
+            fetch('/control', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(body)
+            })
+            .then(response => {
+                if (!response.ok) {
+                    return response.json().catch(() => response.text()).then(errData => {
+                        throw new Error(`HTTP error ${response.status}: ${typeof errData === 'string' ? errData : (errData.status || JSON.stringify(errData))}`);
+                    });
+                }
+                return response.json();
+            })
+            .then(data => {
+                // Minimal logging for high-frequency data
+                console.log(`Joystick: x=${x}, y=${y}`);
+                if (data.status && !data.status.includes('processed')) {
+                    statusDisplay.textContent = data.status;
+                }
+            })
+            .catch((error) => {
+                console.error('Joystick Error:', error);
+                // Don't spam status display with joystick errors
+            });
         }
 
-        startButton.addEventListener('click', () => sendControlCommand('start'));
-        stopButton.addEventListener('click', () => sendControlCommand('stop'));
+        // New command sending function
+        function sendDirectCommand(command) {
+            const statusDisplay = document.getElementById('status_display');
+            statusDisplay.textContent = 'Sending command...';
+            
+            let body = { command: command };
 
-        function calculateJoystickValues(event) {
+            fetch('/control', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(body)
+            })
+            .then(response => {
+                if (!response.ok) {
+                    return response.json().catch(() => response.text()).then(errData => {
+                        throw new Error(`HTTP error ${response.status}: ${typeof errData === 'string' ? errData : (errData.status || JSON.stringify(errData))}`);
+                    });
+                }
+                return response.json();
+            })
+            .then(data => {
+                console.log('Command Success:', data);
+                if (data.status) {
+                    statusDisplay.textContent = data.status;
+                }
+            })
+            .catch((error) => {
+                console.error('Command Error:', error);
+                statusDisplay.textContent = `Error: ${error.message}`;
+            });
+        }
+
+        startButton.addEventListener('click', () => sendDirectCommand('start'));
+        stopButton.addEventListener('click', () => sendDirectCommand('stop'));        function calculateJoystickValues(event) {
             let x, y;
             if (event.type.startsWith('touch')) {
                 x = event.touches[0].clientX - joystickCenterX;
@@ -209,20 +274,22 @@
                 y = event.clientY - joystickCenterY;
             }
 
-            let angle = Math.atan2(y, x);
-            let distance = Math.min(Math.sqrt(x*x + y*y), maxDisplacement);
+            let distance = Math.sqrt(x*x + y*y);
+            if (distance > maxDisplacement) {
+                // Constrain to circle
+                x = (x / distance) * maxDisplacement;
+                y = (y / distance) * maxDisplacement;
+            }
 
-            let handleX = distance * Math.cos(angle);
-            let handleY = distance * Math.sin(angle);
-
-            joystickHandle.style.transform = `translate(${handleX}px, ${handleY}px)`;
+            joystickHandle.style.transform = `translate(${x}px, ${y}px)`;
 
             const currentTime = Date.now();
             if (currentTime - lastSentTime > sendInterval) {
-                // Send joystick data: x, y, and angle (optional, but can be useful)
-                // Angle in degrees, 0-360, where 0 is to the right
-                let angleDegrees = (angle * 180 / Math.PI + 360) % 360;
-                sendControlCommand('joystick', { x: handleX, y: handleY, angle: angleDegrees, max_d: maxDisplacement });
+                // Send coordinates with center (0,0) - normalize to -100 to +100 range
+                let normalizedX = Math.round((x / maxDisplacement) * 100);
+                let normalizedY = Math.round((-y / maxDisplacement) * 100); // Invert Y: up = positive
+                
+                sendJoystickCoordinates(normalizedX, normalizedY);
                 lastSentTime = currentTime;
             }
         }
@@ -245,20 +312,18 @@
             if (!isDragging) return;
             calculateJoystickValues(event);
             event.preventDefault(); // Prevent page scrolling on touch
-        }
-
-        function onDragEnd() {
+        }        function onDragEnd() {
             if (!isDragging) return;
             isDragging = false;
             joystickHandle.style.cursor = 'grab';
             joystickHandle.style.transform = 'translate(0px, 0px)';
-            // Send neutral position when joystick is released
-            sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
+            // Send center position (0,0) when joystick is released
+            sendJoystickCoordinates(0, 0);
             document.removeEventListener('mousemove', onDrag);
             document.removeEventListener('mouseup', onDragEnd);
             document.removeEventListener('touchmove', onDrag);
             document.removeEventListener('touchend', onDragEnd);
-        }        joystickHandle.addEventListener('mousedown', onDragStart);
+        }joystickHandle.addEventListener('mousedown', onDragStart);
         joystickHandle.addEventListener('touchstart', onDragStart, { passive: false });
 
         // Simple initialization - main initialization is handled by WebContentManager

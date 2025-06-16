@@ -27,7 +27,7 @@ public:
                        uint16_t min_pulse = DEFAULT_ESC_PULSE_REVERSE_HIGH_US,
                        uint16_t neutral_pulse = DEFAULT_ESC_PULSE_STOP_US);
     void drive(float joystick_x, float joystick_y, float joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT);
-    void stopMotors();    void setRawPulse(int left_pulse, int right_pulse); // For direct pulse control if needed
+    void stopMotors();    void setRawPulse(int left_pulse, bool left_dir, int right_pulse, bool right_dir); // For direct pulse control with direction
     bool isCalibrated(); // New method to check calibration status
     bool canRunMotors(); // New method to check if motors can run
     void update(); // New method for smoothing

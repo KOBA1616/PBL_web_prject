@@ -1,8 +1,8 @@
 #include "WebServerManager.h"
 #include <ArduinoJson.h> // ArduinoJsonライブラリをインクルード
 
-WebServerManager::WebServerManager(MotorController& motorController)
-    : server_(80), motorController_(motorController) {
+WebServerManager::WebServerManager(MotorController& motorController, MotionProcessor& motionProcessor)
+    : server_(80), motorController_(motorController), motionProcessor_(motionProcessor) {
 }
 
 void WebServerManager::begin() {
@@ -66,10 +66,60 @@ void WebServerManager::handleControl() {
         Serial.println("[WEB] /control - Unknown action (null)");
         motorController_.stopMotors();
         return;
-    }
-
-    Serial.printf("[WEB] /control - Action: %s\n", action);
-      if (strcmp(action, "start") == 0) {
+    }    Serial.printf("[WEB] /control - Action: %s\n", action);
+    
+    // Check for new data formats first (x,y coordinates or direct commands)
+    if (doc.containsKey("x") && doc.containsKey("y") && !doc.containsKey("action")) {
+        // New format: direct x,y coordinates (center 0,0)
+        int joystick_x = doc["x"].as<int>();
+        int joystick_y = doc["y"].as<int>();
+        
+        Serial.printf("[WEB] Received joystick coordinates: x=%d, y=%d\n", joystick_x, joystick_y);
+        
+        // Process through MotionProcessor
+        motionProcessor_.processJoystickData(joystick_x, joystick_y);
+        
+        responseDoc["status"] = "Joystick coordinates processed.";
+        responseDoc["calibrated"] = motorController_.isCalibrated();
+        responseDoc["motors_enabled"] = motorController_.canRunMotors();
+        responseDoc["received_x"] = joystick_x;
+        responseDoc["received_y"] = joystick_y;
+    } else if (doc.containsKey("command") && !doc.containsKey("action")) {
+        // New format: direct command
+        String command = doc["command"].as<String>();
+        Serial.printf("[WEB] Received direct command: %s\n", command.c_str());
+        
+        // Process through MotionProcessor
+        motionProcessor_.processCommand(command);
+        
+        if (command == "start") {
+            if (!motorController_.isCalibrated()) {
+                motorController_.startPulseSignals();
+                motorController_.calibrateESCs();
+                motorController_.setCanRunMotors(true);
+                responseDoc["status"] = "Start command processed. ESCs calibrated.";
+                responseDoc["calibrated"] = true;
+                responseDoc["motors_enabled"] = true;
+            } else {
+                motorController_.startPulseSignals();
+                motorController_.setCanRunMotors(true);
+                responseDoc["status"] = "Start command processed. Motors re-enabled.";
+                responseDoc["calibrated"] = true;
+                responseDoc["motors_enabled"] = true;
+            }
+        } else if (command == "stop") {
+            motorController_.stopMotors();
+            responseDoc["status"] = "Stop command processed. Motors stopped.";
+            responseDoc["calibrated"] = motorController_.isCalibrated();
+            responseDoc["motors_enabled"] = false;
+        } else {
+            responseDoc["status"] = "Unknown command: " + command;
+            responseDoc["error"] = true;
+            responseDoc["calibrated"] = motorController_.isCalibrated();
+            responseDoc["motors_enabled"] = motorController_.canRunMotors();
+            httpStatusCode = 400;
+        }
+    } else if (strcmp(action, "start") == 0) {
         if (!motorController_.isCalibrated()) {
             Serial.println("[WEB] Received start command, initiating pulse signals and ESC calibration.");
             motorController_.startPulseSignals();
