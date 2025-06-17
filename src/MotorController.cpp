@@ -135,27 +135,44 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         // 非ゼロコマンドを受信した場合、モーター駆動を再開許可
         can_run_motors_ = true;
         Serial.println("[MOTOR] Non-zero command received, re-enabling motors after stop.");
-    }
-    
-    // ★修正: 非ゼロコマンドの場合は常にモーターを有効にし、同じ座標でも停止しない
+    }    // ★修正: 非ゼロコマンドの場合は常にモーターを有効にし、同じ座標でも停止しない
     if (!isZeroCommand) {
-        lastNonZeroCommandTime_ = millis();
-        isMotorActive_ = true;
-        lastCommandTime_ = millis(); // Update last command time
-        // 非ゼロコマンドは常に処理を継続
-    } else if (isZeroCommand && isMotorActive_) {
-        // ゼロコマンド（ジョイスティック中央）を受信した場合のみ、短時間無視する機能を適用
         unsigned long currentTime = millis();
-        if (currentTime - lastNonZeroCommandTime_ < ZERO_SIGNAL_IGNORE_MS) {
-            // Ignore zero command for short duration to handle communication glitches
+        lastNonZeroCommandTime_ = currentTime;
+        isMotorActive_ = true;
+        lastCommandTime_ = currentTime; // Update last command time
+        // 非ゼロコマンドは常に処理を継続
+        
+        // 5秒間隔でデバッグ情報を出力（連続出力を避ける）
+        static unsigned long lastDebugTime = 0;
+        if (currentTime - lastDebugTime > 5000) {
+            Serial.printf("[MOTOR] Continuous operation: norm_x=%.3f norm_y=%.3f lastCommandTime=%lu\n", 
+                         norm_x, norm_y, lastCommandTime_);
+            lastDebugTime = currentTime;
+        }    } else if (isZeroCommand && isMotorActive_) {
+        // ゼロコマンド（ジョイスティック中央）を受信した場合のみ、短時間無視する機能を適用
+        // 微小な途絶を無視するため、無視期間を500msに延長
+        unsigned long currentTime = millis();
+        const unsigned long EXTENDED_IGNORE_MS = 500; // 微小な途絶を無視
+        
+        if (currentTime - lastNonZeroCommandTime_ < EXTENDED_IGNORE_MS) {
+            // Ignore zero command for extended duration to handle communication glitches
             lastCommandTime_ = currentTime; // Update to prevent timeout
-            Serial.printf("[MOTOR] Ignoring zero command during ignore period (%.2fms remaining)\n", 
-                         (float)(ZERO_SIGNAL_IGNORE_MS - (currentTime - lastNonZeroCommandTime_)));
+            Serial.printf("[MOTOR] Ignoring zero command during extended ignore period (%.2fms remaining)\n", 
+                         (float)(EXTENDED_IGNORE_MS - (currentTime - lastNonZeroCommandTime_)));
             return;
         } else {
             // Zero command after ignore period, stop motors
+            Serial.println("[MOTOR] Zero command confirmed after ignore period - stopping motors");
             isMotorActive_ = false;
         }
+    }
+    
+    // 非ゼロコマンドが継続送信されている場合の追加保護
+    // 同じ座標でもlastCommandTime_が更新されることを保証
+    if (!isZeroCommand) {
+        // 追加のタイムスタンプ更新（確実性のため）
+        lastCommandTime_ = millis();
     }// Motor control logic:
     // Joystick coordinate system: positive Y = down = reverse, negative Y = up = forward
     // We want: positive forward_power = forward motion, negative forward_power = reverse motion
@@ -364,17 +381,27 @@ void MotorController::update() {
     // ★ 追加: パルス信号が開始されていない場合は何もしない
     if (!pulse_signals_started_) {
         return;
-    }
+    }    // ★修正: シンプルなタイムアウト処理
+    // 非ゼロコマンド送信中は2秒間完全に反応がない場合のみ停止
+    // 同じ座標の継続送信では停止しない
+    unsigned long currentTime = millis();
+    unsigned long timeSinceLastCommand = currentTime - lastCommandTime_;
     
-    // Check for command timeout
-    if (millis() - lastCommandTime_ > COMMAND_TIMEOUT_MS) {        if (targetLeftPulse_ != esc_pulse_stop_us_ || targetRightPulse_ != esc_pulse_stop_us_ || 
+    // 2秒間完全に反応がない場合のみタイムアウト
+    if (timeSinceLastCommand > COMMAND_TIMEOUT_MS) {
+        // モーターが動作状態で、パルス信号が停止状態でない場合は停止処理
+        if (targetLeftPulse_ != esc_pulse_stop_us_ || targetRightPulse_ != esc_pulse_stop_us_ || 
             targetLeftReversePulse_ != REVERSE_SIGNAL_OFF_US || targetRightReversePulse_ != REVERSE_SIGNAL_OFF_US) {
-            Serial.println("[MOTOR] Command timeout! Stopping motors.");
+            
+            Serial.printf("[MOTOR] Communication timeout after %.2f seconds - stopping motors for safety.\n", 
+                         (float)timeSinceLastCommand / 1000.0);
+            
             targetLeftPulse_ = esc_pulse_stop_us_;
             targetRightPulse_ = esc_pulse_stop_us_;
             targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
             targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
-            // Smoothing will take care of gradual stop
+            isMotorActive_ = false;
+            // can_run_motors_は維持（復帰可能）
         }
     }
 
