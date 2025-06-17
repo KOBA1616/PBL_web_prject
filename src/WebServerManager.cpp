@@ -67,19 +67,18 @@ void WebServerManager::handleControl() {
         motorController_.stopMotors();
         return;
     }    Serial.printf("[WEB] /control - Action: %s\n", action);
-    
-    // Check for new data formats first (x,y coordinates or direct commands)
+      // Check for new data formats first (x,y coordinates or direct commands)
     if (doc.containsKey("x") && doc.containsKey("y") && !doc.containsKey("action")) {
         // New format: direct x,y coordinates (center 0,0)
         int joystick_x = doc["x"].as<int>();
         int joystick_y = doc["y"].as<int>();
         
-        Serial.printf("[WEB] Received joystick coordinates: x=%d, y=%d\n", joystick_x, joystick_y);
+        Serial.printf("[WEB] ★OLD PATH★ Received joystick coordinates: x=%d, y=%d\n", joystick_x, joystick_y);
         
         // Process through MotionProcessor
         motionProcessor_.processJoystickData(joystick_x, joystick_y);
         
-        responseDoc["status"] = "Joystick coordinates processed.";
+        responseDoc["status"] = "Joystick coordinates processed (OLD PATH).";
         responseDoc["calibrated"] = motorController_.isCalibrated();
         responseDoc["motors_enabled"] = motorController_.canRunMotors();
         responseDoc["received_x"] = joystick_x;
@@ -176,10 +175,9 @@ void WebServerManager::handleControl() {
                     joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
                     Serial.printf("[WEB] Invalid joystick_radius value, using default: %.2f\n", joystick_radius);
                 }
-                
-                Serial.printf("[WEB] Received joystick command: x=%.2f, y=%.2f, radius=%.2f\n", joystick_x, joystick_y, joystick_radius);
+                  Serial.printf("[WEB] ★NEW PATH★ Received joystick command: x=%.2f, y=%.2f, radius=%.2f\n", joystick_x, joystick_y, joystick_radius);
                 motorController_.drive(joystick_x, joystick_y, joystick_radius);
-                responseDoc["status"] = "Joystick input received.";                responseDoc["calibrated"] = true;
+                responseDoc["status"] = "Joystick input received (NEW PATH).";responseDoc["calibrated"] = true;
                 responseDoc["motors_enabled"] = true;
                 
                 // Add debug information to response

@@ -62,13 +62,26 @@ const char js_joystick[] PROGMEM = R"JS(
                 const movementDistance = Math.sqrt(
                     Math.pow(handleX - lastJoystickPosition.x, 2) + 
                     Math.pow(handleY - lastJoystickPosition.y, 2)
-                );
-
-                const currentTime = Date.now();
+                );                const currentTime = Date.now();
                 const timeSinceLastSend = currentTime - lastSentTime;
+                  // ★修正: より積極的な継続送信
+                // 非ゼロ座標の場合は、同じ座標でも短い間隔で継続送信
+                const isNonZeroPosition = Math.abs(handleX) > 3 || Math.abs(handleY) > 3; // 3ピクセル以上の位置
                 
-                // 送信条件: 十分な時間経過 AND (動いている OR 初回送信)
-                const shouldSend = timeSinceLastSend > 50 && (movementDistance > 1 || !isJoystickActive);
+                let shouldSend = false;
+                if (isNonZeroPosition) {
+                    // 非ゼロ位置では50ms間隔で強制継続送信（同じ座標でも必ず送信）
+                    shouldSend = timeSinceLastSend > 50;
+                } else {
+                    // ゼロ近辺では変化があった場合のみ送信
+                    shouldSend = timeSinceLastSend > 100 && (movementDistance > 1 || !isJoystickActive);
+                }
+                
+                console.log(`[JOYSTICK] Position: (${handleX.toFixed(1)}, ${handleY.toFixed(1)}), ` +
+                           `Movement: ${movementDistance.toFixed(1)}, ` +
+                           `TimeSinceSend: ${timeSinceLastSend}ms, ` +
+                           `IsNonZero: ${isNonZeroPosition}, ` +
+                           `ShouldSend: ${shouldSend}`);
                 
                 if (shouldSend) {
                     let angleDegrees = (angle * 180 / Math.PI + 360) % 360;
@@ -263,13 +276,82 @@ const char js_joystick[] PROGMEM = R"JS(
                     onDragStart(event);
                 }
             });
-            
-            joystickBase.addEventListener('touchstart', function(event) {
+              joystickBase.addEventListener('touchstart', function(event) {
                 if (event.target === joystickBase && !isDragging) {
                     console.log('Joystick base touched - moving handle to touch position');
                     onDragStart(event);
                 }
-            }, { passive: false });        }
+            }, { passive: false });
+              // ★追加: より積極的な定期送信機能
+            // 1. 高頻度送信（500ms間隔）
+            setInterval(() => {
+                if (isJoystickActive && isDragging) {
+                    const currentTime = Date.now();
+                    const timeSinceLastSend = currentTime - lastSentTime;
+                    
+                    // 最後の送信から500ms以上経過している場合、現在位置を強制再送信
+                    if (timeSinceLastSend > 500) {
+                        const currentPos = getCurrentJoystickPosition();
+                        if (currentPos && (Math.abs(currentPos.x) > 3 || Math.abs(currentPos.y) > 3)) {
+                            console.log('[JOYSTICK] High-frequency resend - preventing motor stop');
+                            const joystickData = {
+                                x: Math.round(currentPos.x * 10) / 10,
+                                y: Math.round(currentPos.y * 10) / 10,
+                                angle: Math.round(currentPos.angle || 0),
+                                max_d: Math.round(maxDisplacement * 10) / 10,
+                                periodic_hf: true // 高頻度送信フラグ
+                            };
+                            sendControlCommand('joystick', joystickData);
+                            lastSentTime = currentTime;
+                        }
+                    }
+                }
+            }, 500); // 500ms間隔
+            
+            // 2. 低頻度送信（1秒間隔）- ドラッグ終了後も維持
+            setInterval(() => {
+                if (isJoystickActive && !isDragging) {
+                    const currentTime = Date.now();
+                    const timeSinceLastSend = currentTime - lastSentTime;
+                    
+                    // 最後の送信から1秒以上経過している場合、現在位置を再送信
+                    if (timeSinceLastSend > 1000) {
+                        const currentPos = getCurrentJoystickPosition();
+                        if (currentPos && (Math.abs(currentPos.x) > 5 || Math.abs(currentPos.y) > 5)) {
+                            console.log('[JOYSTICK] Low-frequency resend - maintaining position');
+                            const joystickData = {
+                                x: Math.round(currentPos.x * 10) / 10,
+                                y: Math.round(currentPos.y * 10) / 10,
+                                angle: Math.round(currentPos.angle || 0),
+                                max_d: Math.round(maxDisplacement * 10) / 10,
+                                periodic_lf: true // 低頻度送信フラグ
+                            };
+                            sendControlCommand('joystick', joystickData);
+                            lastSentTime = currentTime;
+                        }
+                    }
+                }
+            }, 1000); // 1秒間隔
+            
+            // 現在のジョイスティック位置を取得する関数
+            function getCurrentJoystickPosition() {
+                if (!joystickHandle || !joystickBase) return null;
+                
+                const handleRect = joystickHandle.getBoundingClientRect();
+                const baseRect = joystickBase.getBoundingClientRect();
+                
+                const baseCenterX = baseRect.left + baseRect.width / 2;
+                const baseCenterY = baseRect.top + baseRect.height / 2;
+                const handleCenterX = handleRect.left + handleRect.width / 2;
+                const handleCenterY = handleRect.top + handleRect.height / 2;
+                
+                const x = handleCenterX - baseCenterX;
+                const y = handleCenterY - baseCenterY;
+                const angle = Math.atan2(y, x);
+                
+                return { x, y, angle };
+            }
+        }
 )JS";
 
 #endif // JS_JOYSTICK_H

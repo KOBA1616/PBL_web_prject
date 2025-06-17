@@ -157,12 +157,17 @@ void setup() {
 
 void loop() {
     webServerManager.handleClient();
-    motorController.update(); // Add call to motor controller update for smoothing
-      // LED status indication based on system state
+    
+    // ★重要: ESCへの確実なパルス供給のため、update()を高頻度で呼び出し
+    motorController.update(); // パルス信号の継続的な出力とスムージング処理
+    
+    // LED status indication based on system state
     static unsigned long lastLedUpdate = 0; // Initialize to 0 to allow immediate first update
     static bool ledState = true; // Start with LED on
     static bool firstRun = true; // Flag to handle first run
-    unsigned long currentTime = millis();    // On first run, ensure LED is on and set proper timer
+    unsigned long currentTime = millis();
+
+    // On first run, ensure LED is on and set proper timer
     if (firstRun) {
         digitalWrite(LED_PIN, HIGH);
         ledState = true;
@@ -185,6 +190,7 @@ void loop() {
         }
     }
     
+    // delayを削除してloop()の実行頻度を最大化（ESCパルス供給のため）
     // Serial.println("Serial Test: Pico W is alive in minimal mode!"); // Comment out for potentially better performance
     // delay(1000); // Comment out or significantly reduce for better server responsiveness
 }
