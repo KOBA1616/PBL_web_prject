@@ -6,18 +6,17 @@
 
 const char js_joystick[] PROGMEM = R"JS(
         // === JOYSTICK CONTROLLER ===
-        
-        let isDragging = false;
+          let isDragging = false;
         let joystickCenterX, joystickCenterY;
         let maxDisplacement = 0;
         let lastSentTime = 0;
-        const sendInterval = 50;
+        const sendInterval = 500; // 500ms間隔に変更（低頻度送信）
         const minSendInterval = 30;
-        const maxSendInterval = 100;
+        const maxSendInterval = 500; // 最大値も500msに調整
         let consecutiveZeroCommands = 0;
         let isJoystickActive = false;
         let lastJoystickPosition = { x: 0, y: 0 };
-        const POSITION_THRESHOLD = 2;        function calculateJoystickValues(event) {
+        const POSITION_THRESHOLD = 2;function calculateJoystickValues(event) {
             try {
                 if (!isDragging) return;
                 
