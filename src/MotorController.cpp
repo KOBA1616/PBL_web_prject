@@ -129,56 +129,101 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     norm_x = constrain(norm_x, -1.0, 1.0);    // デバッグ情報を追加：座標系の確認
     Serial.printf("[MOTOR] Raw input joystick_x=%.2f joystick_y=%.2f norm_x=%.2f norm_y=%.2f\n", 
                   joystick_x, joystick_y, norm_x, norm_y);
-    
-    // Check if this is a zero command (joystick at center) with improved threshold
+      // Check if this is a zero command (joystick at center) with improved threshold
     bool isZeroCommand = (abs(norm_x) < 0.03 && abs(norm_y) < 0.03); // Slightly smaller deadzone for better responsiveness
     
-    // If motor is active and receiving zero command, check if we should ignore it temporarily
-    if (isMotorActive_ && isZeroCommand) {
+    // ★修正: 非ゼロコマンドの場合は常にモーターを有効にし、ゼロ信号無視機能を適用しない
+    if (!isZeroCommand) {
+        lastNonZeroCommandTime_ = millis();
+        isMotorActive_ = true;
+        lastCommandTime_ = millis(); // Update last command time
+    } else if (isZeroCommand && isMotorActive_) {
+        // ゼロコマンドを受信した場合のみ、短時間無視する機能を適用
         unsigned long currentTime = millis();
-        if (currentTime - lastNonZeroCommandTime_ < ZERO_SIGNAL_IGNORE_MS) {            // Ignore zero command for short duration to handle communication glitches
+        if (currentTime - lastNonZeroCommandTime_ < ZERO_SIGNAL_IGNORE_MS) {
+            // Ignore zero command for short duration to handle communication glitches
             lastCommandTime_ = currentTime; // Update to prevent timeout
             Serial.printf("[MOTOR] Ignoring zero command during ignore period (%.2fms remaining)\n", 
                          (float)(ZERO_SIGNAL_IGNORE_MS - (currentTime - lastNonZeroCommandTime_)));
             return;
+        } else {
+            // Zero command after ignore period, stop motors
+            isMotorActive_ = false;
         }
-    }
-    
-    // If not zero command, update lastNonZeroCommandTime and set motor active
-    if (!isZeroCommand) {
-        lastNonZeroCommandTime_ = millis();
-        isMotorActive_ = true;
-    } else if (isZeroCommand) {
-        // Zero command after ignore period, stop motors
-        isMotorActive_ = false;
-    }    // Motor control logic:
+    }// Motor control logic:
     // Joystick coordinate system: positive Y = down = reverse, negative Y = up = forward
     // We want: positive forward_power = forward motion, negative forward_power = reverse motion
     // So we invert norm_y to convert joystick coordinates to motor coordinates
     float forward_power = -norm_y;  // Convert joystick: up(-Y) -> forward(+), down(+Y) -> reverse(-)
-    float turn_power = norm_x;
+    float turn_power = norm_x;    // 修正された差動ステアリング計算
+    // 左上：左カーブ前進、真左：その場左旋回（左逆回転最大）、左下：左カーブ後進
+    // 右上：右カーブ前進、真右：その場右旋回（右逆回転最大）、右下：右カーブ後進
+    float left_power, right_power;
+    
+    if (abs(forward_power) < 0.1) {
+        // ほぼ横方向のみ：その場旋回モード
+        if (turn_power > 0) {
+            // 真右：その場右旋回（左前進最大、右逆回転最大）
+            left_power = 1.0;
+            right_power = -1.0;
+        } else if (turn_power < 0) {
+            // 真左：その場左旋回（左逆回転最大、右前進最大）
+            left_power = -1.0;
+            right_power = 1.0;
+        } else {
+            // 中央：停止
+            left_power = 0;
+            right_power = 0;
+        }
+    } else {
+        // 前進/後進時：カーブ旋回モード
+        // 旋回側のモーターを減速してカーブを描く
+        float turn_factor = abs(turn_power);
+        
+        if (turn_power > 0) {
+            // 右旋回：右モーターを減速
+            left_power = forward_power;
+            right_power = forward_power * (1.0 - turn_factor);
+        } else if (turn_power < 0) {
+            // 左旋回：左モーターを減速
+            left_power = forward_power * (1.0 - turn_factor);
+            right_power = forward_power;
+        } else {
+            // 直進
+            left_power = forward_power;
+            right_power = forward_power;
+        }
+    }
 
-    float left_power = forward_power - turn_power;
-    float right_power = forward_power + turn_power;    left_power = constrain(left_power, -1.0, 1.0);
+    // パワー値を制限
+    left_power = constrain(left_power, -1.0, 1.0);
     right_power = constrain(right_power, -1.0, 1.0);
 
     // デバッグ情報：パワー計算結果
     Serial.printf("[MOTOR] forward_power=%.2f turn_power=%.2f left_power=%.2f right_power=%.2f\n", 
                   forward_power, turn_power, left_power, right_power);
     
+    // 逆回転制御の判定：forward_powerが負の時のみ逆回転
+    bool is_reverse_mode = (forward_power < 0);
+    
     // 左モーターの信号計算
     if (left_power == 0) {
         // 停止: 1100μsパルス（停止信号）
         targetLeftPulse_ = esc_pulse_stop_us_; // 1100μs
         targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF
-    } else if (left_power > 0) {
-        // 前進: 通常信号にパワーを送り、反転信号はOFF(1100μs)
-        targetLeftPulse_ = map(left_power * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
-        targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF    } else {
-        // 後進: 反転信号をON(1940μs)に設定し、通常信号で回転数制御        targetLeftPulse_ = map((-left_power) * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
-        targetLeftReversePulse_ = REVERSE_SIGNAL_ON_US; // 1940μs = ON（逆回転方向）
-        Serial.printf("[MOTOR] LEFT REVERSE - power=%.2f mapped_power=%d forward_pulse=%dus reverse_pulse=%dus\n", 
-                      left_power, (int)((-left_power) * 100), targetLeftPulse_, targetLeftReversePulse_);
+    } else {
+        // パワーの絶対値でパルス幅を計算（旋回時の負のパワーも正転で処理）
+        float abs_left_power = abs(left_power);
+        targetLeftPulse_ = map(abs_left_power * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
+        
+        // 逆回転信号は前進/後進モードでのみ制御
+        if (is_reverse_mode) {
+            targetLeftReversePulse_ = REVERSE_SIGNAL_ON_US; // 1940μs = ON（逆回転方向）
+            Serial.printf("[MOTOR] LEFT REVERSE MODE - abs_power=%.2f forward_pulse=%dus reverse_pulse=%dus\n", 
+                          abs_left_power, targetLeftPulse_, targetLeftReversePulse_);
+        } else {
+            targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF
+        }
     }
 
     // 右モーターの信号計算
@@ -186,14 +231,20 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         // 停止: 1100μsパルス（停止信号）
         targetRightPulse_ = esc_pulse_stop_us_; // 1100μs
         targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF
-    } else if (right_power > 0) {
-        // 前進: 通常信号にパワーを送り、反転信号はOFF(1100μs)
-        targetRightPulse_ = map(right_power * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
-        targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF    } else {
-        // 後進: 反転信号をON(1940μs)に設定し、通常信号で回転数制御        targetRightPulse_ = map((-right_power) * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
-        targetRightReversePulse_ = REVERSE_SIGNAL_ON_US; // 1940μs = ON（逆回転方向）
-        Serial.printf("[MOTOR] RIGHT REVERSE - power=%.2f mapped_power=%d forward_pulse=%dus reverse_pulse=%dus\n", 
-                      right_power, (int)((-right_power) * 100), targetRightPulse_, targetRightReversePulse_);    }
+    } else {
+        // パワーの絶対値でパルス幅を計算（旋回時の負のパワーも正転で処理）
+        float abs_right_power = abs(right_power);
+        targetRightPulse_ = map(abs_right_power * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
+        
+        // 逆回転信号は前進/後進モードでのみ制御
+        if (is_reverse_mode) {
+            targetRightReversePulse_ = REVERSE_SIGNAL_ON_US; // 1940μs = ON（逆回転方向）
+            Serial.printf("[MOTOR] RIGHT REVERSE MODE - abs_power=%.2f forward_pulse=%dus reverse_pulse=%dus\n", 
+                          abs_right_power, targetRightPulse_, targetRightReversePulse_);
+        } else {
+            targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF
+        }
+    }
     
     // パルス値の制限
     targetLeftPulse_ = constrain(targetLeftPulse_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
