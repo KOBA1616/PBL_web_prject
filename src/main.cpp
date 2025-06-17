@@ -56,12 +56,10 @@ void setup() {
 
     // Serial.begin直後に強制的に何か出力し、シリアルポートが開くのを少し待つ
     unsigned long serial_timeout = millis();
-    bool serial_opened_once = false; // 一度でもSerialが開けたかを記録
-
-    // ESC電源時はシリアル通信が不安定な場合があるため、待機時間を延長
-    while (!Serial && (millis() - serial_timeout < 5000)) { // 3秒→5秒に延長
-        delay(50); // 10ms→50msに延長（ESC電源時の安定性向上）
-    }    if (Serial) {
+    bool serial_opened_once = false; // 一度でもSerialが開けたかを記録    // シリアル通信の待機時間を5秒に短縮
+    while (!Serial && (millis() - serial_timeout < 5000)) { // 5秒で打ち切り
+        delay(50);
+    }if (Serial) {
         serial_opened_once = true;
         Serial.println();
         Serial.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
@@ -69,15 +67,13 @@ void setup() {
         Serial.println("!!! ESC POWER DETECTED - EXTENDED BOOT SEQUENCE !!!");
         Serial.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
         Serial.flush();
-    } else {
-        // ESC電源時はシリアル通信なしでも動作継続を許可
-        // 最初の5秒で開かなかった場合、LEDを低速点滅（1秒周期）でシリアル待機表示
+    } else {        // 5秒で開かなかった場合、すぐにシリアルなしモードに移行
         unsigned long extended_timeout = millis();
-        while(millis() - extended_timeout < 15000) { // 15秒まで待機（ESC電源対応）
+        while(millis() - extended_timeout < 5000) { // 15秒→5秒に短縮
             digitalWrite(LED_BUILTIN, HIGH);
-            delay(800); // より長い点灯時間で安定性表示
+            delay(400); // 短縮された待機時間
             digitalWrite(LED_BUILTIN, LOW);
-            delay(200); // 短い消灯時間で待機状態表示
+            delay(100);
             
             // ループ内で再度Serialのオープンを試みる
             if (Serial && !serial_opened_once) {
@@ -90,18 +86,16 @@ void setup() {
                  break; // シリアルが開けたらエラー点滅ループを抜ける
             }
         }
-        
-        // 15秒待ってもシリアルが開けない場合は、シリアルなしモードで継続
+          // 5秒待ってもシリアルが開けない場合は、シリアルなしモードで継続
         if (!serial_opened_once) {
             // ESC電源時の特別処理：シリアルなしでも動作継続
             // LED点滅パターンで「シリアルなし動作モード」を表示
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 3; i++) { // 6回→3回に短縮
                 digitalWrite(LED_BUILTIN, HIGH);
-                delay(150);
+                delay(100); // 150ms→100msに短縮
                 digitalWrite(LED_BUILTIN, LOW);
-                delay(150);
+                delay(100);
             }
-            // この場合、serial_opened_onceはfalseのまま
         }
     }    // シリアル通信の可否に関わらず、セットアップ処理を継続（ESC電源対応）
     if (serial_opened_once) {
@@ -109,7 +103,7 @@ void setup() {
         Serial.println("Serial Test: Setup complete. Minimal functions.");
         Serial.println("[BOOT] System booting...");
         Serial.println("[POWER] LED turned ON - System powered up successfully.");
-        Serial.println("[POWER] ESC power source detected - extended boot sequence completed.");
+        Serial.println("[POWER] 5-second timeout mode - quick startup completed.");
         Serial.println("[MOTOR] Motor controller initializing...");
     }
 
