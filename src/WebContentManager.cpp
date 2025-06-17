@@ -103,11 +103,9 @@ String WebContentManager::getCompleteHTML() {
                     }
                 }, 500);
             }
-        });
-
-        function setupButtonEventListeners() {
+        });        function setupButtonEventListeners() {
             console.log('Setting up button event listeners...');
-              if (startButton) {
+            if (startButton) {
                 startButton.addEventListener('click', function(event) {
                     console.log('Start button clicked');
                     event.preventDefault();
@@ -116,7 +114,9 @@ String WebContentManager::getCompleteHTML() {
                 console.log('✓ Start button listener added');
             } else {
                 console.warn('Start button not found');
-            }            if (stopButton) {
+            }
+            
+            if (stopButton) {
                 stopButton.addEventListener('click', function(event) {
                     console.log('Stop button clicked');
                     event.preventDefault();
@@ -126,7 +126,7 @@ String WebContentManager::getCompleteHTML() {
             } else {
                 console.warn('Stop button not found');
             }
-        }        function startStatusPolling() {
+        }function startStatusPolling() {
             console.log('Starting status polling...');
             
             // 接続状態を即座に更新
@@ -157,11 +157,9 @@ String WebContentManager::getCompleteHTML() {
                     }, 15000); // 15秒間隔
                 }
             }, 1000); // 1秒間隔で3回試行
-        }}, 100);
-            } catch (error) {
-                handleComponentError('Init', error);
-            }
-        });        // Final initialization - 複数のフォールバック機能
+        } // startStatusPolling 関数を正しく閉じる
+
+        // Final initialization - 複数のフォールバック機能
         window.addEventListener('load', function() {
             console.log('Window loaded - Final initialization and multiple fallbacks');
             
@@ -219,8 +217,8 @@ String WebContentManager::getCompleteHTML() {
                 
             }, 200); // 即座実行
             
-            // セカンダリフォールバック（1秒後）
-            setTimeout(() => {
+            /* // セカンダリフォールバック（1秒後） // Temporarily commented out for debugging
+            setTimeout(() => { // L190
                 console.log('Executing secondary fallback...');
                 
                 const elements = {
@@ -228,20 +226,21 @@ String WebContentManager::getCompleteHTML() {
                     status: document.getElementById('status_display'),
                     joystick: document.getElementById('joystick-base'),
                     stop: document.getElementById('stop')
-                };
+                }; // L196 - Closes object literal
                 
                 if (elements.start && elements.start.disabled) {
                     elements.start.disabled = false;
                     console.log('Secondary fallback: START button enabled');
-                }
+                } // Closes if
                 
                 if (elements.status && elements.status.textContent.includes('Waiting')) {
                     elements.status.textContent = 'System ready. Press START to begin.';
                     console.log('Secondary fallback: Status updated');
-                }
+                } // Closes if
                 
-            }, 1000);
-        });
+            }, 1000); // L219 - Closes setTimeout
+            */
+        }); // L220 - Closes window.addEventListener
     )JS";
     
     html += String(html_footer);

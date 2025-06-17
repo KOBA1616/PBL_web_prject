@@ -29,16 +29,74 @@ MotionProcessor motionProcessor(motorController);
 WebServerManager webServerManager(motorController, motionProcessor);
 
 void setup() {
-    Serial.begin(115200);
+    Serial.begin(115200);    
     
-    // LED設定：電源投入時に点灯
-    pinMode(LED_PIN, OUTPUT);
-    digitalWrite(LED_PIN, HIGH); // LED点灯
-    
-    // シリアルポートが開くまで少し待つ (特にネイティブUSBの場合)
-    while (!Serial && millis() < 5000) {
-        delay(100);
+    // 最優先でLEDを点滅させて起動を確認
+    pinMode(LED_BUILTIN, OUTPUT);
+    for (int i = 0; i < 10; ++i) { // 10回点滅（0.5秒周期）
+        digitalWrite(LED_BUILTIN, HIGH);
+        delay(250);
+        digitalWrite(LED_BUILTIN, LOW);
+        delay(250);
     }
+
+
+    // Serial.begin直後に強制的に何か出力し、シリアルポートが開くのを少し待つ
+    unsigned long serial_timeout = millis();
+    bool serial_opened_once = false; // 一度でもSerialが開けたかを記録
+
+    // 最初の3秒はSerialが開くのを待つ
+    while (!Serial && (millis() - serial_timeout < 3000)) {
+        delay(10);
+    }
+
+    if (Serial) {
+        serial_opened_once = true;
+        Serial.println();
+        Serial.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+        Serial.println("!!! PICO W BOOTING - BASIC SERIAL TEST NOW !!!");
+        Serial.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+        Serial.flush();
+    } else {
+        // 最初の3秒で開かなかった場合、LEDを低速点滅（1秒周期）でエラー表示開始
+        while(true) { // このループはシリアルが開くまで、またはタイムアウトまで続く
+            digitalWrite(LED_BUILTIN, HIGH);
+            delay(500);
+            digitalWrite(LED_BUILTIN, LOW);
+            delay(500);
+            // ループ内で再度Serialのオープンを試みる（ユーザーがモニターを開いた場合などに対応）
+            if (Serial && !serial_opened_once) {
+                 serial_opened_once = true;
+                 Serial.println();
+                 Serial.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+                 Serial.println("!!! SERIAL PORT OPENED AFTER WAITING (SLOW BLINK) !!!");
+                 Serial.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+                 Serial.flush();
+                 break; // シリアルが開けたらエラー点滅ループを抜ける
+            }
+            if (millis() - serial_timeout > 10000 && !serial_opened_once) { // 総合で10秒待ってもダメなら諦める
+                // 10秒待ってもシリアルが開けない場合、超高速点滅で致命的エラーを示す
+                while(true) {
+                    digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN));
+                    delay(50);
+                }
+            }
+        }
+    }
+
+    // シリアルが開けた場合のみ、通常のセットアップ処理を続ける
+    if (serial_opened_once) {
+        Serial.println("[INFO] Serial port successfully opened.");
+    } else {
+        // このケースは上記のループで超高速点滅に移行しているはず
+        // 万が一ここまで来た場合（ありえないはずだが）、何もしない（LEDはエラー点滅中）
+        return; // setupを中断
+    }
+
+    // LED設定：電源投入時に点灯（元の処理）
+    // pinMode(LED_PIN, OUTPUT); // LED_PINがLED_BUILTINと同じならこの行は重複
+    digitalWrite(LED_PIN, HIGH); // LED点灯
+
     Serial.println("Serial Test: Setup complete. Minimal functions.");
     Serial.println("[BOOT] System booting...");
     Serial.println("[POWER] LED turned ON - System powered up successfully.");
@@ -48,11 +106,22 @@ void setup() {
     // ESCキャリブレーションとパルス信号は手動実行のみ（自動実行しない）
     Serial.println("[MOTOR] Motor controller attached. Pulse signals and ESC calibration must be started manually via web interface.");    Serial.println("[WIFI] AP initialization starting...");
     WiFi.mode(WIFI_AP);
+
+    // カスタムIPアドレスを設定
+    IPAddress local_IP(192, 168, 42, 1);
+    IPAddress gateway(192, 168, 42, 1);
+    IPAddress subnet(255, 255, 255, 0);
+    WiFi.softAPConfig(local_IP, gateway, subnet);
+
     if (WiFi.softAP(AP_SSID, AP_PASSWORD)) {
         Serial.print("[WIFI] AP started successfully: ");
         Serial.print(AP_SSID);
         Serial.print(" at IP: ");
         Serial.println(WiFi.softAPIP());
+        // WiFiアクセスポイントモードで起動した場合、Pico WのIPアドレスは 192.168.42.1 になります。
+        // クライアントデバイス（PCやスマートフォン）を SSID "PBL_server" に接続後、
+        // ブラウザで http://192.168.42.1/ にアクセスすると、Webインターフェースが表示されます。
+        // 正確なIPアドレスは上記のシリアル出力で確認してください。
         webServerManager.begin(); 
     } else {
         Serial.println("[ERROR] AP setup failed!");
