@@ -275,27 +275,24 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     targetLeftReversePulse_ = constrain(targetLeftReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
     targetRightReversePulse_ = constrain(targetRightReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
       lastCommandTime_ = millis(); // Update last command time
-    
-    // デバッグログ：後進時の反転信号確認
+      // デバッグログ：後進時の反転信号確認
     if (left_power < 0 || right_power < 0) {
         Serial.printf("[MOTOR] REVERSE detected - L_power:%.2f R_power:%.2f L_rev:%dus R_rev:%dus\n", 
                       left_power, right_power, targetLeftReversePulse_, targetRightReversePulse_);
     }
     
-    // ★ スムージング処理を削除：即座にターゲット値を現在値に反映
-    currentLeftPulse_ = targetLeftPulse_;
-    currentRightPulse_ = targetRightPulse_;
-    currentLeftReversePulse_ = targetLeftReversePulse_;
-    currentRightReversePulse_ = targetRightReversePulse_;
+    // ★修正: パルス信号出力はupdate()メソッドに一元化
+    // drive()メソッドではターゲット値の設定のみ行い、実際の出力はupdate()で処理
+    // これにより、同じ座標を継続送信していてもスムージング競合を回避
     
-    // 即座にモーターに出力
-    leftMotor_.writeMicroseconds(currentLeftPulse_);
-    leftMotorReverse_.writeMicroseconds(currentLeftReversePulse_);
-    rightMotor_.writeMicroseconds(currentRightPulse_);
-    rightMotorReverse_.writeMicroseconds(currentRightReversePulse_);
+    // パルス値の制限（安全のため）
+    targetLeftPulse_ = constrain(targetLeftPulse_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
+    targetRightPulse_ = constrain(targetRightPulse_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
+    targetLeftReversePulse_ = constrain(targetLeftReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
+    targetRightReversePulse_ = constrain(targetRightReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
     
-    Serial.printf("[MOTOR] Immediate output: L=%dus L_rev=%dus R=%dus R_rev=%dus\n", 
-                  currentLeftPulse_, currentLeftReversePulse_, currentRightPulse_, currentRightReversePulse_);
+    Serial.printf("[MOTOR] Target values set: L=%dus L_rev=%dus R=%dus R_rev=%dus\n", 
+                  targetLeftPulse_, targetLeftReversePulse_, targetRightPulse_, targetRightReversePulse_);
 }
 
 void MotorController::stopMotors() {
@@ -403,48 +400,55 @@ void MotorController::update() {
             isMotorActive_ = false;
             // can_run_motors_は維持（復帰可能）
         }
-    }
+    }    bool changed = false;
 
-    bool changed = false;
-
+    // ★修正: スムージング処理の改善
+    // 同じターゲット値が継続送信されている場合は、即座に一致させる
+    
     // Smooth left motor pulse
     if (currentLeftPulse_ != targetLeftPulse_) {
         changed = true;
-        if (targetLeftPulse_ > currentLeftPulse_) {
-            currentLeftPulse_ = min(targetLeftPulse_, (uint16_t)(currentLeftPulse_ + PULSE_SMOOTHING_STEP));
+        // 目標値との差が小さい場合は即座に一致させる（微調整を避ける）
+        int diff = abs((int)targetLeftPulse_ - (int)currentLeftPulse_);
+        if (diff <= PULSE_SMOOTHING_STEP * 2) {
+            currentLeftPulse_ = targetLeftPulse_;
         } else {
-            currentLeftPulse_ = max(targetLeftPulse_, (uint16_t)(currentLeftPulse_ - PULSE_SMOOTHING_STEP));
+            if (targetLeftPulse_ > currentLeftPulse_) {
+                currentLeftPulse_ = min(targetLeftPulse_, (uint16_t)(currentLeftPulse_ + PULSE_SMOOTHING_STEP));
+            } else {
+                currentLeftPulse_ = max(targetLeftPulse_, (uint16_t)(currentLeftPulse_ - PULSE_SMOOTHING_STEP));
+            }
         }
     }
 
     // Smooth right motor pulse
     if (currentRightPulse_ != targetRightPulse_) {
         changed = true;
-        if (targetRightPulse_ > currentRightPulse_) {
-            currentRightPulse_ = min(targetRightPulse_, (uint16_t)(currentRightPulse_ + PULSE_SMOOTHING_STEP));
+        // 目標値との差が小さい場合は即座に一致させる
+        int diff = abs((int)targetRightPulse_ - (int)currentRightPulse_);
+        if (diff <= PULSE_SMOOTHING_STEP * 2) {
+            currentRightPulse_ = targetRightPulse_;
         } else {
-            currentRightPulse_ = max(targetRightPulse_, (uint16_t)(currentRightPulse_ - PULSE_SMOOTHING_STEP));
+            if (targetRightPulse_ > currentRightPulse_) {
+                currentRightPulse_ = min(targetRightPulse_, (uint16_t)(currentRightPulse_ + PULSE_SMOOTHING_STEP));
+            } else {
+                currentRightPulse_ = max(targetRightPulse_, (uint16_t)(currentRightPulse_ - PULSE_SMOOTHING_STEP));
+            }
         }
     }
 
     // Smooth left motor reverse pulse
     if (currentLeftReversePulse_ != targetLeftReversePulse_) {
         changed = true;
-        if (targetLeftReversePulse_ > currentLeftReversePulse_) {
-            currentLeftReversePulse_ = min(targetLeftReversePulse_, (uint16_t)(currentLeftReversePulse_ + PULSE_SMOOTHING_STEP));
-        } else {
-            currentLeftReversePulse_ = max(targetLeftReversePulse_, (uint16_t)(currentLeftReversePulse_ - PULSE_SMOOTHING_STEP));
-        }
+        // 逆回転信号は即座に切り替える（遅延を避ける）
+        currentLeftReversePulse_ = targetLeftReversePulse_;
     }
 
     // Smooth right motor reverse pulse
     if (currentRightReversePulse_ != targetRightReversePulse_) {
         changed = true;
-        if (targetRightReversePulse_ > currentRightReversePulse_) {
-            currentRightReversePulse_ = min(targetRightReversePulse_, (uint16_t)(currentRightReversePulse_ + PULSE_SMOOTHING_STEP));
-        } else {
-            currentRightReversePulse_ = max(targetRightReversePulse_, (uint16_t)(currentRightReversePulse_ - PULSE_SMOOTHING_STEP));
-        }
+        // 逆回転信号は即座に切り替える（遅延を避ける）
+        currentRightReversePulse_ = targetRightReversePulse_;
     }
 
     if (changed) {
