@@ -99,15 +99,14 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     if (!isCalibrated()) {
         Serial.println("[MOTOR] Drive command received but ESCs not calibrated. Ignoring.");
         return;
-    }
-    if (!can_run_motors_) { // ★ 追加: モーター駆動が許可されていない場合は無視
+    }    if (!can_run_motors_) { // ★ 追加: モーター駆動が許可されていない場合は無視
         Serial.println("[MOTOR] Drive command received but motors are not allowed to run (post-stop). Ignoring.");
         // ターゲットパルスを停止状態に維持（stopMotors()が既に設定しているはずだが念のため）
         targetLeftPulse_ = esc_pulse_stop_us_;
         targetRightPulse_ = esc_pulse_stop_us_;
         lastCommandTime_ = millis(); // タイムアウトを防ぐ
         return;
-    }    // Normalize joystick input to -1.0 to 1.0 range with bounds checking
+    }// Normalize joystick input to -1.0 to 1.0 range with bounds checking
     // JS coordinate system: positive Y is "down", negative Y is "up"
     // Motor control: positive norm_y = forward, negative norm_y = reverse
     // Since "joystick down" should mean "reverse", we use y_val directly (not -y_val)
@@ -128,17 +127,24 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     norm_y = constrain(norm_y, -1.0, 1.0);
     norm_x = constrain(norm_x, -1.0, 1.0);    // デバッグ情報を追加：座標系の確認
     Serial.printf("[MOTOR] Raw input joystick_x=%.2f joystick_y=%.2f norm_x=%.2f norm_y=%.2f\n", 
-                  joystick_x, joystick_y, norm_x, norm_y);
-      // Check if this is a zero command (joystick at center) with improved threshold
-    bool isZeroCommand = (abs(norm_x) < 0.03 && abs(norm_y) < 0.03); // Slightly smaller deadzone for better responsiveness
+                  joystick_x, joystick_y, norm_x, norm_y);    // Check if this is a zero command (joystick at center) with improved threshold
+    bool isZeroCommand = (abs(norm_x) < 0.05 && abs(norm_y) < 0.05); // デッドゾーンを少し拡大
     
-    // ★修正: 非ゼロコマンドの場合は常にモーターを有効にし、ゼロ信号無視機能を適用しない
+    // ★修正: can_run_motors_フラグの再開処理を追加
+    if (!can_run_motors_ && !isZeroCommand) {
+        // 非ゼロコマンドを受信した場合、モーター駆動を再開許可
+        can_run_motors_ = true;
+        Serial.println("[MOTOR] Non-zero command received, re-enabling motors after stop.");
+    }
+    
+    // ★修正: 非ゼロコマンドの場合は常にモーターを有効にし、同じ座標でも停止しない
     if (!isZeroCommand) {
         lastNonZeroCommandTime_ = millis();
         isMotorActive_ = true;
         lastCommandTime_ = millis(); // Update last command time
+        // 非ゼロコマンドは常に処理を継続
     } else if (isZeroCommand && isMotorActive_) {
-        // ゼロコマンドを受信した場合のみ、短時間無視する機能を適用
+        // ゼロコマンド（ジョイスティック中央）を受信した場合のみ、短時間無視する機能を適用
         unsigned long currentTime = millis();
         if (currentTime - lastNonZeroCommandTime_ < ZERO_SIGNAL_IGNORE_MS) {
             // Ignore zero command for short duration to handle communication glitches
