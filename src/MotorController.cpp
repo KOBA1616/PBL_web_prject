@@ -12,7 +12,8 @@ MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin,
       pulse_signals_started_(false), // ★ 追加: パルス信号開始フラグを false で初期化
       lastCommandTime_(0), // Initialize lastCommandTime_
       lastNonZeroCommandTime_(0), // Initialize lastNonZeroCommandTime_
-      isMotorActive_(false), // Initialize isMotorActive_currentLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),  // 待機状態で1100μs
+      isMotorActive_(false), // Initialize isMotorActive_
+      currentLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),  // 待機状態で1100μs
       currentRightPulse_(DEFAULT_ESC_PULSE_STOP_US), // 待機状態で1100μs
       targetLeftPulse_(DEFAULT_ESC_PULSE_STOP_US),   // 待機状態で1100μs
       targetRightPulse_(DEFAULT_ESC_PULSE_STOP_US),  // 待機状態で1100μs
@@ -99,14 +100,11 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     if (!isCalibrated()) {
         Serial.println("[MOTOR] Drive command received but ESCs not calibrated. Ignoring.");
         return;
-    }    if (!can_run_motors_) { // ★ 追加: モーター駆動が許可されていない場合は無視
-        Serial.println("[MOTOR] Drive command received but motors are not allowed to run (post-stop). Ignoring.");
-        // ターゲットパルスを停止状態に維持（stopMotors()が既に設定しているはずだが念のため）
-        targetLeftPulse_ = esc_pulse_stop_us_;
-        targetRightPulse_ = esc_pulse_stop_us_;
-        lastCommandTime_ = millis(); // タイムアウトを防ぐ
-        return;
-    }// Normalize joystick input to -1.0 to 1.0 range with bounds checking
+    }
+
+    // ★修正: can_run_motors_チェックを削除
+    // 同じ座標での継続送信時に停止する原因となっていた
+    // 代わりに、非ゼロコマンドを受信した場合に自動的に再有効化する// Normalize joystick input to -1.0 to 1.0 range with bounds checking
     // JS coordinate system: positive Y is "down", negative Y is "up"
     // Motor control: positive norm_y = forward, negative norm_y = reverse
     // Since "joystick down" should mean "reverse", we use y_val directly (not -y_val)
@@ -129,16 +127,14 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     Serial.printf("[MOTOR] Raw input joystick_x=%.2f joystick_y=%.2f norm_x=%.2f norm_y=%.2f\n", 
                   joystick_x, joystick_y, norm_x, norm_y);    // Check if this is a zero command (joystick at center) with improved threshold
     bool isZeroCommand = (abs(norm_x) < 0.05 && abs(norm_y) < 0.05); // デッドゾーンを少し拡大
-    
-    // ★修正: can_run_motors_フラグの再開処理を追加
-    if (!can_run_motors_ && !isZeroCommand) {
-        // 非ゼロコマンドを受信した場合、モーター駆動を再開許可
-        can_run_motors_ = true;
-        Serial.println("[MOTOR] Non-zero command received, re-enabling motors after stop.");
-    }    // ★修正: 非ゼロコマンドの場合は常にモーターを有効にし、同じ座標でも停止しない
+      // ★修正: 非ゼロコマンドの場合は常にモーターを有効にし、同じ座標でも停止しない
     if (!isZeroCommand) {
         unsigned long currentTime = millis();
         lastNonZeroCommandTime_ = currentTime;
+        isMotorActive_ = true;
+        can_run_motors_ = true; // ★重要: 非ゼロコマンドで自動復帰
+        lastCommandTime_ = currentTime; // Update last command time
+        // 非ゼロコマンドは常に処理を継続
         isMotorActive_ = true;
         lastCommandTime_ = currentTime; // Update last command time
         // 非ゼロコマンドは常に処理を継続
@@ -270,25 +266,21 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         } else {
             targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF
         }
-    }
-    
+    }    
     // パルス値の制限
     targetLeftPulse_ = constrain(targetLeftPulse_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
     targetRightPulse_ = constrain(targetRightPulse_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
     targetLeftReversePulse_ = constrain(targetLeftReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
     targetRightReversePulse_ = constrain(targetRightReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
-      lastCommandTime_ = millis(); // Update last command time
-      // デバッグログ：後進時の反転信号確認
+    
+    lastCommandTime_ = millis(); // Update last command time
+    
+    // デバッグログ：後進時の反転信号確認
     if (left_power < 0 || right_power < 0) {
         Serial.printf("[MOTOR] REVERSE detected - L_power:%.2f R_power:%.2f L_rev:%dus R_rev:%dus\n", 
                       left_power, right_power, targetLeftReversePulse_, targetRightReversePulse_);
-    }    // パルス値の制限（安全のため）
-    targetLeftPulse_ = constrain(targetLeftPulse_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
-    targetRightPulse_ = constrain(targetRightPulse_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
-    targetLeftReversePulse_ = constrain(targetLeftReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
-    targetRightReversePulse_ = constrain(targetRightReversePulse_, REVERSE_SIGNAL_OFF_US, REVERSE_SIGNAL_ON_US);
-    
-    Serial.printf("[MOTOR] ★TARGET SET★ L=%dus L_rev=%dus R=%dus R_rev=%dus (will be output by update())\n", 
+    }
+      Serial.printf("[MOTOR] ★TARGET SET★ L=%dus L_rev=%dus R=%dus R_rev=%dus (will be output by update())\n", 
                   targetLeftPulse_, targetLeftReversePulse_, targetRightPulse_, targetRightReversePulse_);
 }
 
@@ -318,59 +310,8 @@ void MotorController::stopMotors() {
     can_run_motors_ = false; // ★ 追加: ストップ時にモーター駆動を禁止
 }
 
-void MotorController::setRawPulse(int left_pulse, bool left_dir, int right_pulse, bool right_dir) {
-    // ★ 追加: パルス信号が開始されていない場合は何もしない
-    if (!pulse_signals_started_) {
-        Serial.println("[MOTOR] setRawPulse called but pulse signals not started. Ignoring.");
-        return;
-    }
-    
-    // This method bypasses smoothing and sets targets directly, then updates current pulses.
-    // left_dir: true = 前進, false = 後進
-    // right_dir: true = 前進, false = 後進
-    
-    Serial.printf("[MOTOR] setRawPulse called: L_pulse=%d L_dir=%s R_pulse=%d R_dir=%s\n", 
-                  left_pulse, left_dir ? "FWD" : "REV", right_pulse, right_dir ? "FWD" : "REV");
-    
-    // 左モーターの設定
-    if (left_dir) {
-        // 前進方向
-        targetLeftPulse_ = constrain(left_pulse + esc_pulse_stop_us_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
-        targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
-    } else {
-        // 後進方向
-        targetLeftPulse_ = constrain(left_pulse + esc_pulse_stop_us_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
-        targetLeftReversePulse_ = REVERSE_SIGNAL_ON_US;
-    }
-    
-    // 右モーターの設定
-    if (right_dir) {
-        // 前進方向
-        targetRightPulse_ = constrain(right_pulse + esc_pulse_stop_us_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
-        targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
-    } else {
-        // 後進方向
-        targetRightPulse_ = constrain(right_pulse + esc_pulse_stop_us_, esc_pulse_stop_us_, esc_pulse_forward_high_us_);
-        targetRightReversePulse_ = REVERSE_SIGNAL_ON_US;
-    }    // 現在値も即座に更新（スムージングをバイパス）
-    currentLeftPulse_ = targetLeftPulse_;
-    currentLeftReversePulse_ = targetLeftReversePulse_;
-    currentRightPulse_ = targetRightPulse_;
-    currentRightReversePulse_ = targetRightReversePulse_;
-    
-    // ★重要: lastCommandTime_を更新してタイムアウトを防ぐ
-    lastCommandTime_ = millis();
-    
-    // 非ゼロコマンドの場合はモーター有効化
-    if (left_pulse > 0 || right_pulse > 0) {
-        isMotorActive_ = true;
-        lastNonZeroCommandTime_ = millis();
-        can_run_motors_ = true; // 念のため再有効化
-    }
-    
-    Serial.printf("[MOTOR] setRawPulse targets set: L=%dus L_rev=%dus R=%dus R_rev=%dus lastCommandTime=%lu (will be output by update())\n", 
-                  currentLeftPulse_, currentLeftReversePulse_, currentRightPulse_, currentRightReversePulse_, lastCommandTime_);
-}
+// ★削除: setRawPulse メソッドを完全削除（競合の原因となるため）
+// void MotorController::setRawPulse(...) - REMOVED
 
 void MotorController::update() {
     // ★ 追加: パルス信号が開始されていない場合は何もしない
@@ -451,12 +392,10 @@ void MotorController::update() {
         changed = true;
         // 逆回転信号は即座に切り替える（遅延を避ける）
         currentRightReversePulse_ = targetRightReversePulse_;
-    }
-
-    // ★重要: ESCへの確実なパルス信号出力
+    }    // ★重要: ESCへの確実なパルス信号出力
     // 変更がない場合でも、定期的にパルス信号を再送信してESCの自動停止を防ぐ
     static unsigned long lastPulseOutput = 0;
-    const unsigned long PULSE_REFRESH_INTERVAL = 50; // 50ms間隔で必ずパルス信号を送信
+    const unsigned long PULSE_REFRESH_INTERVAL = 20; // ★20ms間隔に短縮（より頻繁な送信）
     
     bool shouldOutputPulse = changed || (currentTime - lastPulseOutput >= PULSE_REFRESH_INTERVAL);
     
@@ -498,18 +437,10 @@ void MotorController::setCanRunMotors(bool can_run) {
     can_run_motors_ = can_run;
     if (can_run) {
         Serial.println("[MOTOR] Motor run explicitly enabled.");
-    } else {
-        Serial.println("[MOTOR] Motor run explicitly disabled.");
+    } else {        Serial.println("[MOTOR] Motor run explicitly disabled.");
         // モーター駆動が無効化された場合、安全のためにモーターを停止させる
         // stopMotors(); // ここで stopMotors を呼ぶと、意図しない二重呼び出しやロジックの複雑化を招く可能性あり。
         // WebServerManager側で Start/Stop の状態管理と合わせて呼び出す方が明確かもしれない。
         // 今回はフラグ設定のみに留める。
     }
 }
-
-// mapPowerToPulse method is declared in .h but not defined in the provided .cpp.
-// If it's intended to be used, its definition should be added.
-// For now, the logic is directly in drive().
-// int MotorController::mapPowerToPulse(float power, bool is_left_motor) {
-//     // Implementation here
-// }

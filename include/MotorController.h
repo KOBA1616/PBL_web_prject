@@ -26,8 +26,8 @@ public:
     void calibrateESCs(uint16_t max_pulse = DEFAULT_ESC_PULSE_FORWARD_HIGH_US,
                        uint16_t min_pulse = DEFAULT_ESC_PULSE_REVERSE_HIGH_US,
                        uint16_t neutral_pulse = DEFAULT_ESC_PULSE_STOP_US);
-    void drive(float joystick_x, float joystick_y, float joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT);
-    void stopMotors();    void setRawPulse(int left_pulse, bool left_dir, int right_pulse, bool right_dir); // For direct pulse control with direction
+    void drive(float joystick_x, float joystick_y, float joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT);    void stopMotors();
+    // void setRawPulse(int left_pulse, bool left_dir, int right_pulse, bool right_dir); // ★削除: 競合の原因となるため無効化
     bool isCalibrated(); // New method to check calibration status
     bool canRunMotors(); // New method to check if motors can run
     void update(); // New method for smoothing
@@ -54,13 +54,11 @@ private:
     uint16_t currentLeftReversePulse_;
     uint16_t currentRightReversePulse_;
     uint16_t targetLeftReversePulse_;
-    uint16_t targetRightReversePulse_;
-
-    uint16_t esc_pulse_stop_us_;
+    uint16_t targetRightReversePulse_;    uint16_t esc_pulse_stop_us_;
     uint16_t esc_pulse_forward_high_us_;
     uint16_t esc_pulse_reverse_high_us_;
 
-    int mapPowerToPulse(float power, bool is_left_motor);
+    // int mapPowerToPulse(float power, bool is_left_motor); // ★削除: 未使用のため削除
 };
 
 #endif // MOTOR_CONTROLLER_H

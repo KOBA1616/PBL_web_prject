@@ -4,13 +4,13 @@
 #include <WebServer.h> // ESP32/Pico WebServer
 #include <LittleFS.h>
 #include "MotorController.h"
-#include "MotionProcessor.h" // Add MotionProcessor
+// #include "MotionProcessor.h" // ★削除: 競合の原因となるため無効化
 // #include "Logger.h" // Logger disabled
 #include "WebContentManager.h" // Include WebContentManager
 
 class WebServerManager {
 public:
-    WebServerManager(MotorController& motorController, MotionProcessor& motionProcessor); // Updated constructor
+    WebServerManager(MotorController& motorController); // ★修正: MotionProcessorを削除
     void begin();
     void handleClient();
     
@@ -20,7 +20,7 @@ public:
 private:
     WebServer server_;
     MotorController& motorController_;
-    MotionProcessor& motionProcessor_; // Add MotionProcessor reference
+    // MotionProcessor& motionProcessor_; // ★削除: 競合の原因となるため削除
     // Logger& logger_; // Logger disabled
     WebContentManager webContentManager_; // Add WebContentManager
 
