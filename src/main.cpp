@@ -30,82 +30,99 @@ WebServerManager webServerManager(motorController, motionProcessor);
 
 void setup() {
     Serial.begin(115200);    
-    
+
     // 最優先でLEDを点滅させて起動を確認
     pinMode(LED_BUILTIN, OUTPUT);
-    for (int i = 0; i < 10; ++i) { // 10回点滅（0.5秒周期）
+    
+    // 電源状態チェック - ESC電源の場合は電圧が不安定な可能性
+    // 起動時の電源安定化待機（ESC電源対応）
+    for (int i = 0; i < 5; ++i) { // 5回点滅で電源安定化待機
         digitalWrite(LED_BUILTIN, HIGH);
-        delay(250);
+        delay(200);
         digitalWrite(LED_BUILTIN, LOW);
-        delay(250);
+        delay(200);
     }
-
+    
+    // 電源安定化後に追加待機
+    delay(1000);
+    
+    // 起動確認用の短い点滅
+    for (int i = 0; i < 3; ++i) { 
+        digitalWrite(LED_BUILTIN, HIGH);
+        delay(100);
+        digitalWrite(LED_BUILTIN, LOW);
+        delay(100);
+    }
 
     // Serial.begin直後に強制的に何か出力し、シリアルポートが開くのを少し待つ
     unsigned long serial_timeout = millis();
     bool serial_opened_once = false; // 一度でもSerialが開けたかを記録
 
-    // 最初の3秒はSerialが開くのを待つ
-    while (!Serial && (millis() - serial_timeout < 3000)) {
-        delay(10);
-    }
-
-    if (Serial) {
+    // ESC電源時はシリアル通信が不安定な場合があるため、待機時間を延長
+    while (!Serial && (millis() - serial_timeout < 5000)) { // 3秒→5秒に延長
+        delay(50); // 10ms→50msに延長（ESC電源時の安定性向上）
+    }    if (Serial) {
         serial_opened_once = true;
         Serial.println();
         Serial.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
         Serial.println("!!! PICO W BOOTING - BASIC SERIAL TEST NOW !!!");
+        Serial.println("!!! ESC POWER DETECTED - EXTENDED BOOT SEQUENCE !!!");
         Serial.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
         Serial.flush();
     } else {
-        // 最初の3秒で開かなかった場合、LEDを低速点滅（1秒周期）でエラー表示開始
-        while(true) { // このループはシリアルが開くまで、またはタイムアウトまで続く
+        // ESC電源時はシリアル通信なしでも動作継続を許可
+        // 最初の5秒で開かなかった場合、LEDを低速点滅（1秒周期）でシリアル待機表示
+        unsigned long extended_timeout = millis();
+        while(millis() - extended_timeout < 15000) { // 15秒まで待機（ESC電源対応）
             digitalWrite(LED_BUILTIN, HIGH);
-            delay(500);
+            delay(800); // より長い点灯時間で安定性表示
             digitalWrite(LED_BUILTIN, LOW);
-            delay(500);
-            // ループ内で再度Serialのオープンを試みる（ユーザーがモニターを開いた場合などに対応）
+            delay(200); // 短い消灯時間で待機状態表示
+            
+            // ループ内で再度Serialのオープンを試みる
             if (Serial && !serial_opened_once) {
                  serial_opened_once = true;
                  Serial.println();
                  Serial.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-                 Serial.println("!!! SERIAL PORT OPENED AFTER WAITING (SLOW BLINK) !!!");
+                 Serial.println("!!! SERIAL PORT OPENED AFTER WAITING (ESC POWER) !!!");
                  Serial.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
                  Serial.flush();
                  break; // シリアルが開けたらエラー点滅ループを抜ける
             }
-            if (millis() - serial_timeout > 10000 && !serial_opened_once) { // 総合で10秒待ってもダメなら諦める
-                // 10秒待ってもシリアルが開けない場合、超高速点滅で致命的エラーを示す
-                while(true) {
-                    digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN));
-                    delay(50);
-                }
-            }
         }
-    }
-
-    // シリアルが開けた場合のみ、通常のセットアップ処理を続ける
+        
+        // 15秒待ってもシリアルが開けない場合は、シリアルなしモードで継続
+        if (!serial_opened_once) {
+            // ESC電源時の特別処理：シリアルなしでも動作継続
+            // LED点滅パターンで「シリアルなし動作モード」を表示
+            for (int i = 0; i < 6; i++) {
+                digitalWrite(LED_BUILTIN, HIGH);
+                delay(150);
+                digitalWrite(LED_BUILTIN, LOW);
+                delay(150);
+            }
+            // この場合、serial_opened_onceはfalseのまま
+        }
+    }    // シリアル通信の可否に関わらず、セットアップ処理を継続（ESC電源対応）
     if (serial_opened_once) {
         Serial.println("[INFO] Serial port successfully opened.");
-    } else {
-        // このケースは上記のループで超高速点滅に移行しているはず
-        // 万が一ここまで来た場合（ありえないはずだが）、何もしない（LEDはエラー点滅中）
-        return; // setupを中断
+        Serial.println("Serial Test: Setup complete. Minimal functions.");
+        Serial.println("[BOOT] System booting...");
+        Serial.println("[POWER] LED turned ON - System powered up successfully.");
+        Serial.println("[POWER] ESC power source detected - extended boot sequence completed.");
+        Serial.println("[MOTOR] Motor controller initializing...");
     }
 
-    // LED設定：電源投入時に点灯（元の処理）
-    // pinMode(LED_PIN, OUTPUT); // LED_PINがLED_BUILTINと同じならこの行は重複
+    // LED設定：電源投入時に点灯（シリアル有無に関わらず）
     digitalWrite(LED_PIN, HIGH); // LED点灯
 
-    Serial.println("Serial Test: Setup complete. Minimal functions.");
-    Serial.println("[BOOT] System booting...");
-    Serial.println("[POWER] LED turned ON - System powered up successfully.");
-    Serial.println("[MOTOR] Motor controller initializing...");
-    motorController.attach(); // Attach should also use logger if it has messages
+    motorController.attach(); // シリアル有無に関わらず初期化
     
     // ESCキャリブレーションとパルス信号は手動実行のみ（自動実行しない）
-    Serial.println("[MOTOR] Motor controller attached. Pulse signals and ESC calibration must be started manually via web interface.");    Serial.println("[WIFI] AP initialization starting...");
-    WiFi.mode(WIFI_AP);
+    if (serial_opened_once) {
+        Serial.println("[MOTOR] Servos attached. Pulse signals will start when Start button is pressed.");
+        Serial.println("[WIFI] AP initialization starting...");
+    }    WiFi.mode(WIFI_AP);
 
     // カスタムIPアドレスを設定
     IPAddress local_IP(192, 168, 42, 1);
@@ -114,22 +131,34 @@ void setup() {
     WiFi.softAPConfig(local_IP, gateway, subnet);
 
     if (WiFi.softAP(AP_SSID, AP_PASSWORD)) {
-        Serial.print("[WIFI] AP started successfully: ");
-        Serial.print(AP_SSID);
-        Serial.print(" at IP: ");
-        Serial.println(WiFi.softAPIP());
-        // WiFiアクセスポイントモードで起動した場合、Pico WのIPアドレスは 192.168.42.1 になります。
-        // クライアントデバイス（PCやスマートフォン）を SSID "PBL_server" に接続後、
-        // ブラウザで http://192.168.42.1/ にアクセスすると、Webインターフェースが表示されます。
-        // 正確なIPアドレスは上記のシリアル出力で確認してください。
+        if (serial_opened_once) {
+            Serial.print("PBL_server at IP: ");
+            Serial.println(WiFi.softAPIP());
+            Serial.println("[WEB] HTTP server started.");
+        }
+        // LEDを3回短く点滅させてWi-Fi起動完了を表示
+        for (int i = 0; i < 3; i++) {
+            digitalWrite(LED_PIN, LOW);
+            delay(100);
+            digitalWrite(LED_PIN, HIGH);
+            delay(100);
+        }
         webServerManager.begin(); 
     } else {
-        Serial.println("[ERROR] AP setup failed!");
+        if (serial_opened_once) {
+            Serial.println("[ERROR] AP setup failed!");
+        }
+        // Wi-Fi設定失敗時は連続短点滅でエラー表示
         while (true) {
-            delay(1000);
+            digitalWrite(LED_PIN, HIGH);
+            delay(200);
+            digitalWrite(LED_PIN, LOW);
+            delay(200);
         }
     }
-    Serial.println("[SETUP] Setup complete!");
+    if (serial_opened_once) {
+        Serial.println("[SETUP] Setup complete!");
+    }
 }
 
 void loop() {

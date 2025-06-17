@@ -62,9 +62,11 @@ String WebContentManager::getCompleteHTML() {
                             console.error('✗ Joystick initialization failed');
                             handleComponentError('Init', new Error('Joystick initialization failed'));
                         }
-                        
-                        // ボタンイベントリスナー設定
+                          // ボタンイベントリスナー設定
                         setupButtonEventListeners();
+                        
+                        // ネットワーク監視開始
+                        startNetworkMonitoring();
                         
                         // 接続テスト開始
                         startStatusPolling();

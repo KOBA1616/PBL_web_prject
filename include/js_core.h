@@ -45,11 +45,22 @@ const char js_core[] PROGMEM = R"JS(
             } catch (error) {
                 handleComponentError('Status', error);
             }
-        }
-
-        function sendControlCommand(command, data = {}) {
+        }        // Connection state management
+        let connectionState = {
+            isOnline: true,
+            lastSuccessTime: Date.now(),
+            retryCount: 0,
+            maxRetries: 3,
+            baseTimeout: 3000,
+            maxTimeout: 15000
+        };
+        
+        // Command queue for offline scenarios
+        let commandQueue = [];
+        
+        function sendControlCommand(command, data = {}, retryAttempt = 0) {
             try {
-                logToSerial('debug', `Sending command: ${command}`, null, 0, 0);
+                logToSerial('debug', `Sending command: ${command} (attempt ${retryAttempt + 1})`, null, 0, 0);
                 
                 if (command !== 'joystick') {
                     updateStatus('Sending ' + command + ' command...');
@@ -57,9 +68,14 @@ const char js_core[] PROGMEM = R"JS(
                 
                 let body = { action: command, ...data };
                 
-                // Add request timeout and retry mechanism
+                // Dynamic timeout based on connection state and retry attempts
+                const timeoutDuration = Math.min(
+                    connectionState.baseTimeout + (retryAttempt * 2000),
+                    connectionState.maxTimeout
+                );
+                
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
+                const timeoutId = setTimeout(() => controller.abort(), timeoutDuration);
 
                 fetch('/control', {
                     method: 'POST',
@@ -68,8 +84,7 @@ const char js_core[] PROGMEM = R"JS(
                     },
                     body: JSON.stringify(body),
                     signal: controller.signal
-                })
-                .then(response => {
+                })                .then(response => {
                     clearTimeout(timeoutId);
                     if (!response.ok) {
                         return response.json().catch(() => response.text()).then(errData => {
@@ -79,6 +94,14 @@ const char js_core[] PROGMEM = R"JS(
                     return response.json();
                 })
                 .then(data => {
+                    // Success - reset connection state
+                    connectionState.isOnline = true;
+                    connectionState.lastSuccessTime = Date.now();
+                    connectionState.retryCount = 0;
+                    
+                    // Process queued commands if any
+                    processCommandQueue();
+                    
                     console.log('Success:', data);
                     if (!data) {
                         updateStatus('Warning: Server returned empty response');
@@ -101,37 +124,127 @@ const char js_core[] PROGMEM = R"JS(
                     if (data && typeof data.calibrated !== 'undefined') {
                         updateUICalibrationStatus(data.calibrated);
                     }
-                })
-                .catch((error) => {
+                })                .catch((error) => {
                     clearTimeout(timeoutId);
-                    handleComponentError('Network', error, {command, data});
+                    connectionState.retryCount++;
                     
-                    // Determine error type for better user feedback
+                    // Determine if we should retry
+                    const shouldRetry = retryAttempt < connectionState.maxRetries && 
+                                       (error.name === 'AbortError' || 
+                                        error.message.includes('NetworkError') || 
+                                        error.message.includes('Failed to fetch'));
+                    
+                    if (shouldRetry) {
+                        const retryDelay = Math.min(1000 * Math.pow(2, retryAttempt), 8000); // Exponential backoff, max 8s
+                        console.log(`Retrying command ${command} in ${retryDelay}ms (attempt ${retryAttempt + 2})`);
+                        
+                        updateStatus(`Connection error. Retrying in ${Math.round(retryDelay/1000)}s...`);
+                        
+                        setTimeout(() => {
+                            sendControlCommand(command, data, retryAttempt + 1);
+                        }, retryDelay);
+                        
+                        return; // Don't process error handling below
+                    }
+                    
+                    // Mark as offline after max retries
+                    connectionState.isOnline = false;
+                    
+                    handleComponentError('Network', error, {command, data, retryAttempt});
+                    
+                    // Enhanced error type detection
                     let errorMessage = 'Unknown error occurred';
                     if (error.name === 'AbortError') {
-                        errorMessage = 'Request timeout - please check connection';
+                        errorMessage = `Request timeout (${timeoutDuration/1000}s) - connection unstable`;
                     } else if (error.message.includes('NetworkError') || error.message.includes('Failed to fetch')) {
-                        errorMessage = 'Network connection lost';
+                        errorMessage = 'Network connection lost - check Wi-Fi';
+                        // Queue non-joystick commands for later retry
+                        if (command !== 'joystick') {
+                            queueCommand(command, data);
+                        }
                     } else {
                         errorMessage = error.message;
                     }
                     
                     updateStatus(`Error: ${errorMessage}`);
                     
-                    // Implement automatic retry for joystick commands
+                    // Special handling for joystick commands - continue trying
                     if (command === 'joystick' && error.name !== 'AbortError') {
                         setTimeout(() => {
-                            sendControlCommand(command, data);
-                        }, 1000);
+                            if (!connectionState.isOnline) {
+                                sendControlCommand(command, data, 0); // Reset retry count for joystick
+                            }
+                        }, 2000);
                     }
                     
-                    // Revert UI to safe state on error
-                    updateUICalibrationStatus(false);
+                    // Revert UI to safe state on persistent error
+                    if (retryAttempt >= connectionState.maxRetries) {
+                        updateUICalibrationStatus(false);
+                    }
                 });
             } catch (error) {
                 handleComponentError('SendCommand', error, {command, data});
             }
-        }        function updateUICalibrationStatus(calibrated) {
+        }
+        
+        // Command queue management functions
+        function queueCommand(command, data) {
+            commandQueue.push({command, data, timestamp: Date.now()});
+            console.log(`Command ${command} queued. Queue length: ${commandQueue.length}`);
+            
+            // Limit queue size to prevent memory issues
+            if (commandQueue.length > 10) {
+                commandQueue.shift(); // Remove oldest command
+                console.log('Command queue size limited, oldest command removed');
+            }
+        }
+        
+        function processCommandQueue() {
+            if (commandQueue.length === 0) return;
+            
+            console.log(`Processing ${commandQueue.length} queued commands`);
+            const commands = [...commandQueue]; // Copy array
+            commandQueue = []; // Clear queue
+            
+            commands.forEach((item, index) => {
+                setTimeout(() => {
+                    console.log(`Executing queued command: ${item.command}`);
+                    sendControlCommand(item.command, item.data, 0);
+                }, index * 500); // Stagger commands by 500ms
+            });
+        }
+        
+        // Network state monitoring
+        function startNetworkMonitoring() {
+            // Check connection state periodically
+            setInterval(() => {
+                const now = Date.now();
+                const timeSinceLastSuccess = now - connectionState.lastSuccessTime;
+                
+                // If no successful communication for 30 seconds, try ping
+                if (timeSinceLastSuccess > 30000 && connectionState.isOnline) {
+                    console.log('Checking connection health...');
+                    testServerConnection();
+                }
+            }, 10000); // Check every 10 seconds
+            
+            // Browser online/offline detection
+            window.addEventListener('online', function() {
+                console.log('Browser detected online');
+                updateStatus('Connection restored - processing queued commands...');
+                connectionState.isOnline = true;
+                connectionState.retryCount = 0;
+                setTimeout(processCommandQueue, 1000);
+            });
+            
+            window.addEventListener('offline', function() {
+                console.log('Browser detected offline');
+                updateStatus('Network offline - commands will be queued');
+                connectionState.isOnline = false;
+            });
+        }
+        
+        function updateUICalibrationStatus(calibrated) {
             try {
                 console.log(`Updating UI calibration status: ${calibrated}`);
                 
@@ -201,14 +314,16 @@ const char js_core[] PROGMEM = R"JS(
                     console.error('Emergency fallback failed:', e);
                 }
             }
-        }// Test server connection function
+        }        // Test server connection function
         function testServerConnection() {
             try {
                 console.log('Testing connection to server...');
                 updateStatus('Connecting to server...');
                 
+                // Use adaptive timeout based on connection state
+                const timeoutDuration = connectionState.isOnline ? 3000 : 8000;
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 3000); // 3秒タイムアウト
+                const timeoutId = setTimeout(() => controller.abort(), timeoutDuration);
                 
                 fetch('/control', {
                     method: 'POST',
@@ -229,6 +344,14 @@ const char js_core[] PROGMEM = R"JS(
                 })
                 .then(data => {
                     console.log('Server connection successful:', data);
+                    
+                    // Update connection state
+                    connectionState.isOnline = true;
+                    connectionState.lastSuccessTime = Date.now();
+                    connectionState.retryCount = 0;
+                    
+                    // Process any queued commands
+                    processCommandQueue();
                     
                     // 成功時のUI更新
                     if (data.calibrated && data.motors_enabled) {
@@ -280,14 +403,12 @@ const char js_core[] PROGMEM = R"JS(
             } catch (error) {
                 console.error('testServerConnection error:', error);
                 handleComponentError('ConnectionTest', error);
-                
-                // 例外発生時の緊急フォールバック
+                  // 例外発生時の緊急フォールバック
                 updateStatus('Connection error. Press START to begin.');
                 if (startButton) {
                     startButton.disabled = false;
                     console.log('Emergency: START button enabled after exception');
                 }
-            }
             }
         }
 )JS";
