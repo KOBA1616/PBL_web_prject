@@ -222,15 +222,16 @@ void WebServerManager::handleControl() {
         responseDoc["calibrated"] = motorController_.isCalibrated();
         responseDoc["motors_enabled"] = false;
         responseDoc["device_busy"] = false;
-        Serial.printf("[WEB] Motors stopped by command from %s. UI disabled until restart.\n", clientIP.c_str());
-    } else if (strcmp(action, "ping") == 0) {
+        Serial.printf("[WEB] Motors stopped by command from %s. UI disabled until restart.\n", clientIP.c_str());    } else if (strcmp(action, "ping") == 0) {
+        // ★修正: Pingレスポンス - ステータス表示を上書きしないよう改善
         // Simple ping response for connection testing
-        responseDoc["status"] = "Server online";
+        responseDoc["status"] = "ping_ok"; // ★変更: 汎用ステータスではなく特殊なping応答
         responseDoc["calibrated"] = motorController_.isCalibrated();
         responseDoc["motors_enabled"] = motorController_.canRunMotors();
         responseDoc["device_busy"] = (isControllerActive_ && !isCurrentController(clientIP));
         responseDoc["controller_ip"] = currentControllerIP_;
         responseDoc["is_controller"] = isCurrentController(clientIP);
+        responseDoc["ping_response"] = true; // ★追加: ping応答フラグ
         Serial.printf("[WEB] Ping request received from %s\n", clientIP.c_str());
     } else {
         responseDoc["status"] = "Unknown action: " + String(action);

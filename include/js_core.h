@@ -136,17 +136,23 @@ const char js_core[] PROGMEM = R"JS(
                     // 制御権を取得した場合、コントロールを有効化
                     if (data.controller_ip || data.is_controller) {
                         enableAllControls();
-                    }
-                      if (command === 'joystick') {
+                    }                    if (command === 'joystick') {
                         if (body.x === 0 && body.y === 0) {
                             updateStatus('Standby');
                         } else {
                             // ★修正: ジョイスティック操作中はステータス更新を控える（ちらつき軽減）
                             // ステータス表示を更新せず、サイレント処理
                         }
-                    } else if (data.status) {
+                    } else if (command === 'ping') {
+                        // ★追加: ping応答時はステータス表示を更新しない
+                        console.log('Ping successful - preserving current status');
+                        // UI状態のみ更新
+                        if (data.calibrated !== undefined) {
+                            updateUICalibrationStatus(data.calibrated);
+                        }
+                    } else if (data.status && data.status !== 'ping_ok') {
                         updateStatus(data.status);
-                    } else if (command !== 'joystick') {
+                    } else if (command !== 'joystick' && command !== 'ping') {
                         updateStatus(command + ' command sent, no specific status.');
                     }
                     
@@ -246,17 +252,17 @@ const char js_core[] PROGMEM = R"JS(
         
         // Network state monitoring
         function startNetworkMonitoring() {
-            // Check connection state periodically
+            // Check connection state periodically            // ★修正: 接続監視頻度をさらに軽減（不要なping表示を防止）
             setInterval(() => {
                 const now = Date.now();
                 const timeSinceLastSuccess = now - connectionState.lastSuccessTime;
                 
-                // If no successful communication for 30 seconds, try ping
-                if (timeSinceLastSuccess > 30000 && connectionState.isOnline) {
+                // ★変更: 接続チェック間隔を60秒に延長（ちらつき軽減）
+                if (timeSinceLastSuccess > 60000 && connectionState.isOnline) {
                     console.log('Checking connection health...');
                     testServerConnection();
                 }
-            }, 10000); // Check every 10 seconds
+            }, 30000); // ★変更: チェック間隔を30秒に延長
             
             // Browser online/offline detection
             window.addEventListener('online', function() {
@@ -344,11 +350,12 @@ const char js_core[] PROGMEM = R"JS(
                     console.error('Emergency fallback failed:', e);
                 }
             }
-        }        // Test server connection function
+        }        // ★修正: 接続テスト時のステータス表示を改善
         function testServerConnection() {
             try {
                 console.log('Testing connection to server...');
-                updateStatus('Connecting to server...');
+                // ★変更: 接続テスト中のステータス表示を控えめに
+                // updateStatus('Connecting to server...'); // コメントアウト
                 
                 // Use adaptive timeout based on connection state
                 const timeoutDuration = connectionState.isOnline ? 3000 : 8000;
@@ -371,8 +378,7 @@ const char js_core[] PROGMEM = R"JS(
                     } else {
                         throw new Error(`Server returned status ${response.status}`);
                     }
-                })
-                .then(data => {
+                })                .then(data => {
                     console.log('Server connection successful:', data);
                     
                     // Update connection state
@@ -383,7 +389,25 @@ const char js_core[] PROGMEM = R"JS(
                     // Process any queued commands
                     processCommandQueue();
                     
-                    // 成功時のUI更新
+                    // ★修正: ping応答時はステータス表示を上書きしない
+                    if (data.ping_response) {
+                        // ping応答の場合、現在のステータスを保持してシステム状態のみ更新
+                        console.log('Ping response received - preserving current status display');
+                        
+                        // UI状態の更新のみ（ステータステキストは変更しない）
+                        if (data.calibrated !== undefined) {
+                            updateUICalibrationStatus(data.calibrated);
+                        }
+                        
+                        // 必要に応じてコントロールの有効化
+                        if (data.calibrated && !data.device_busy) {
+                            enableAllControls();
+                        }
+                        
+                        return; // ステータス表示の更新をスキップ
+                    }
+                    
+                    // 通常のコマンド応答時のUI更新（ping以外）
                     if (data.calibrated && data.motors_enabled) {
                         updateStatus('Connected. System ready. ESCs calibrated.');
                         updateUICalibrationStatus(true);
