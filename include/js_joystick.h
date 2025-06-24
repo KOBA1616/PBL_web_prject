@@ -156,11 +156,19 @@ const char js_joystick[] PROGMEM = R"JS(
                 joystickHandle.style.cursor = 'grab';
                 joystickHandle.style.transform = 'translate(0px, 0px)';
                 
-                // ★修正: 即座に停止信号を送信
-                console.log('[JOYSTICK] ★DRAG END★ Sending immediate stop signal');
+                // ★修正: 複数回の停止信号送信で確実な停止を保証
+                console.log('[JOYSTICK] ★DRAG END★ Sending multiple stop signals for reliable stopping');
+                
+                // 即座に停止信号を送信
                 sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
                 lastJoystickPosition = { x: 0, y: 0 };
-                lastSentTime = Date.now(); // タイムスタンプ更新
+                lastSentTime = Date.now();
+                
+                // ★追加: 50ms後に再度停止信号を送信（確実な停止のため）
+                setTimeout(() => {
+                    console.log('[JOYSTICK] Sending confirmation stop signal');
+                    sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
+                }, 50);
                 
                 document.removeEventListener('mousemove', onDrag);
                 document.removeEventListener('mouseup', onDragEnd);

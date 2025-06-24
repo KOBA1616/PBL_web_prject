@@ -159,55 +159,80 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
                              norm_x, norm_y, (float)samePositionDuration / 1000.0);
                 lastSamePositionLog = currentTime;
         }
-    }
-
-    // ★修正: 非ゼロコマンドの場合は常にモーターを有効にし、同じ座標でも停止しない
+    }    // ★改良: より確実で安全な停止処理システム
+    // currentTime変数を共通で使用
+    
     if (!isZeroCommand) {
-        unsigned long currentTime = millis();
+        // 非ゼロコマンド（ジョイスティック操作中）
         lastNonZeroCommandTime_ = currentTime;
         isMotorActive_ = true;
-        // ★重要: 非ゼロコマンドで自動復帰（同じ座標でも継続実行を保証）
-        can_run_motors_ = true;
-        lastCommandTime_ = currentTime; // Update last command time
+        can_run_motors_ = true; // 自動復帰
+        lastCommandTime_ = currentTime;
         
-        // ★追加: 継続的な同じ座標送信もサポート
-        // 座標が変わらなくても、非ゼロコマンドは有効として扱う
-        
-        // 5秒間隔でデバッグ情報を出力（連続出力を避ける）
+        // デバッグ情報（5秒間隔）
         static unsigned long lastDebugTime = 0;
-        if (currentTime - lastDebugTime > 5000) { // 5秒間隔
-            Serial.printf("[MOTOR] ★CONTINUOUS OPERATION★ norm_x=%.3f norm_y=%.3f (same coordinates OK)\n", 
-                         norm_x, norm_y);
-            Serial.printf("[MOTOR] Status: isMotorActive=%s can_run_motors=%s\n",
-                         isMotorActive_ ? "true" : "false",
-                         can_run_motors_ ? "true" : "false");
+        if (currentTime - lastDebugTime > 5000) {
+            Serial.printf("[MOTOR] ★ACTIVE★ norm_x=%.3f norm_y=%.3f\n", norm_x, norm_y);
             lastDebugTime = currentTime;
-        }    } else if (isZeroCommand && isMotorActive_) {
-        // ゼロコマンド（ジョイスティック中央）を受信した場合の処理
-        // ★修正: より迅速な停止処理
-        unsigned long currentTime = millis();
-        const unsigned long ZERO_IGNORE_MS = 100; // 100msに短縮（より迅速な停止）
-        
-        if (currentTime - lastNonZeroCommandTime_ < ZERO_IGNORE_MS) {
-            // 短時間のゼロコマンドは無視（通信の一時的な途絶対策）
-            lastCommandTime_ = currentTime; // タイムアウト防止
-            Serial.printf("[MOTOR] Ignoring zero command for %.0fms (glitch protection)\n", 
-                         (float)(ZERO_IGNORE_MS - (currentTime - lastNonZeroCommandTime_)));
-            return;
-        } else {
-            // ゼロコマンドが確定、即座に停止
-            Serial.println("[MOTOR] ★IMMEDIATE STOP★ Zero command confirmed - stopping motors");
-            isMotorActive_ = false;
         }
-    } else if (isZeroCommand && !isMotorActive_) {
-        // 既に停止状態でゼロコマンドを受信した場合
-        lastCommandTime_ = millis(); // タイムアウト防止のためタイムスタンプ更新
+    } else {
+        // ゼロコマンド（ジョイスティック中央・停止指示）
+        lastCommandTime_ = currentTime; // タイムアウト防止
+        
+        if (isMotorActive_) {
+            // ★修正: 微小な通信途絶に対する保護を短縮
+            const unsigned long GLITCH_PROTECTION_MS = 50; // 50msに短縮（より迅速な停止）
+            
+            if (currentTime - lastNonZeroCommandTime_ < GLITCH_PROTECTION_MS) {
+                // 微小な通信途絶の保護（50ms未満は無視）
+                Serial.printf("[MOTOR] Glitch protection: %.0fms remaining\n", 
+                             (float)(GLITCH_PROTECTION_MS - (currentTime - lastNonZeroCommandTime_)));
+                return; // 処理を継続（停止しない）
+            } else {
+                // ★重要: 安全な徐々停止を開始
+                Serial.println("[MOTOR] ★GRADUAL STOP INITIATED★ Zero command confirmed");
+                isMotorActive_ = false;
+                // 注意: ここでreturnしない（徐々停止処理を実行するため）
+            }
+        }
     }
-    
-    // ★重要: 非ゼロコマンドが継続送信されている場合の追加保護
-    // 同じ座標でもlastCommandTime_が更新されることを保証
+      // ★重要: タイムスタンプ更新（非ゼロコマンドの場合のみ）
     if (!isZeroCommand) {
-        lastCommandTime_ = millis(); // 確実にタイムスタンプを更新
+        lastCommandTime_ = millis();
+    }
+
+    // ★追加: 徐々停止機能（安全性向上）
+    // ジョイスティックが中央に戻った場合、急激な停止ではなく徐々に減速
+    static float gradualStopFactor = 1.0;
+    static unsigned long stopStartTime = 0;
+    
+    if (isZeroCommand && !isMotorActive_) {
+        // 徐々停止モードの開始/継続
+        if (stopStartTime == 0) {
+            stopStartTime = currentTime;
+            Serial.println("[MOTOR] ★GRADUAL STOP★ Starting deceleration");
+        }
+        
+        // 300ms かけて徐々に停止（安全な減速）
+        const unsigned long GRADUAL_STOP_DURATION_MS = 300;
+        unsigned long stopElapsed = currentTime - stopStartTime;
+        
+        if (stopElapsed < GRADUAL_STOP_DURATION_MS) {
+            // 徐々に減速（1.0 → 0.0）
+            gradualStopFactor = 1.0 - ((float)stopElapsed / (float)GRADUAL_STOP_DURATION_MS);
+            gradualStopFactor = max(0.0f, gradualStopFactor); // 下限0.0
+            Serial.printf("[MOTOR] Gradual stop: factor=%.3f, elapsed=%lums\n", gradualStopFactor, stopElapsed);
+        } else {
+            // 完全停止
+            gradualStopFactor = 0.0;
+            if (stopElapsed < GRADUAL_STOP_DURATION_MS + 100) { // 1回だけログ出力
+                Serial.println("[MOTOR] ★GRADUAL STOP COMPLETE★");
+            }
+        }
+    } else {
+        // 通常動作時は減速ファクターをリセット
+        gradualStopFactor = 1.0;
+        stopStartTime = 0;
     }// Motor control logic:
     // Joystick coordinate system: positive Y = down = reverse, negative Y = up = forward
     // We want: positive forward_power = forward motion, negative forward_power = reverse motion
@@ -251,15 +276,17 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
             left_power = forward_power;
             right_power = forward_power;
         }
-    }
-
-    // パワー値を制限
+    }    // パワー値を制限
     left_power = constrain(left_power, -1.0, 1.0);
     right_power = constrain(right_power, -1.0, 1.0);
 
+    // ★追加: 徐々停止ファクターを適用
+    left_power *= gradualStopFactor;
+    right_power *= gradualStopFactor;
+
     // デバッグ情報：パワー計算結果
-    Serial.printf("[MOTOR] forward_power=%.2f turn_power=%.2f left_power=%.2f right_power=%.2f\n", 
-                  forward_power, turn_power, left_power, right_power);
+    Serial.printf("[MOTOR] forward_power=%.2f turn_power=%.2f left_power=%.2f right_power=%.2f (gradualFactor=%.3f)\n", 
+                  forward_power, turn_power, left_power, right_power, gradualStopFactor);
     
     // 逆回転制御の判定：forward_powerが負の時のみ逆回転
     bool is_reverse_mode = (forward_power < 0);
