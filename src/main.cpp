@@ -155,7 +155,7 @@ void setup() {
 }
 
 void loop() {
-    webServerManager.handleClient();
+    webServerManager.handleClient(); // この中で接続監視も実行される
     
     // ★重要: ESCへの確実なパルス供給のため、update()を高頻度で呼び出し
     motorController.update(); // パルス信号の継続的な出力とスムージング処理

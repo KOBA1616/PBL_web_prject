@@ -92,8 +92,7 @@ const char js_core[] PROGMEM = R"JS(
                         });
                     }
                     return response.json();
-                })
-                .then(data => {
+                })                .then(data => {
                     // Success - reset connection state
                     connectionState.isOnline = true;
                     connectionState.lastSuccessTime = Date.now();
@@ -106,6 +105,18 @@ const char js_core[] PROGMEM = R"JS(
                     if (!data) {
                         updateStatus('Warning: Server returned empty response');
                         return;
+                    }
+                    
+                    // ★追加: デバイス制御状態のチェック
+                    if (data.device_busy) {
+                        updateStatus(data.status || '現在他デバイスが使用中。操作できません。');
+                        disableAllControls();
+                        return;
+                    }
+                    
+                    // 制御権を取得した場合、コントロールを有効化
+                    if (data.controller_ip || data.is_controller) {
+                        enableAllControls();
                     }
                     
                     if (command === 'joystick') {
@@ -124,7 +135,7 @@ const char js_core[] PROGMEM = R"JS(
                     if (data && typeof data.calibrated !== 'undefined') {
                         updateUICalibrationStatus(data.calibrated);
                     }
-                })                .catch((error) => {
+                }).catch((error) => {
                     clearTimeout(timeoutId);
                     connectionState.retryCount++;
                     
@@ -573,8 +584,59 @@ const char js_core[] PROGMEM = R"JS(
             } catch (error) {
                 console.error('sendSmoothJoystickCommand error:', error);
                 handleComponentError('SmoothJoystick', error);
+            }        }
+        
+        // ★追加: デバイス制御のための関数群
+        function disableAllControls() {
+            try {
+                // ジョイスティックを無効化
+                if (joystickBase) {
+                    joystickBase.style.pointerEvents = 'none';
+                    joystickBase.style.opacity = '0.3';
+                }
+                
+                // コントロールボタンを無効化
+                if (startButton) startButton.disabled = true;
+                if (stopButton) stopButton.disabled = true;
+                
+                console.log('All controls disabled due to device conflict');
+            } catch (error) {
+                console.error('Error disabling controls:', error);
             }
         }
+        
+        function enableAllControls() {
+            try {
+                // ジョイスティックを有効化
+                if (joystickBase) {
+                    joystickBase.style.pointerEvents = 'auto';
+                    joystickBase.style.opacity = '1';
+                }
+                
+                // コントロールボタンを有効化（キャリブレーション状態に応じて）
+                if (startButton) startButton.disabled = false;
+                if (stopButton) stopButton.disabled = false;
+                
+                console.log('All controls enabled - device has control');
+            } catch (error) {
+                console.error('Error enabling controls:', error);
+            }
+        }
+        
+        function checkDeviceStatus() {
+            // 定期的にデバイス状態をチェック
+            sendControlCommand('ping');
+        }
+        
+        // ★追加: 初期化時にデバイス状態チェックを開始
+        function startDeviceStatusMonitoring() {
+            // 10秒ごとにデバイス状態をチェック
+            setInterval(checkDeviceStatus, 10000);
+            
+            // 初回チェック
+            setTimeout(checkDeviceStatus, 1000);
+        }
+        
         // === DEBUG AND LOGGING UTILITIES ===
         function logToSerial(level, message, data = null, indent = 0, maxDepth = 2) {
             // シリアルデバッグ出力

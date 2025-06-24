@@ -2,7 +2,12 @@
 #include <ArduinoJson.h> // ArduinoJsonライブラリをインクルード
 
 WebServerManager::WebServerManager(MotorController& motorController)
-    : server_(80), motorController_(motorController) {
+    : server_(80), motorController_(motorController),
+      currentControllerIP_(""),
+      lastActivityTime_(0),
+      isControllerActive_(false),
+      lastMotorState_(false),
+      lastConnectionCheck_(0) {
 }
 
 void WebServerManager::begin() {
@@ -13,6 +18,9 @@ void WebServerManager::begin() {
 
 void WebServerManager::handleClient() {
     server_.handleClient();
+    
+    // ★追加: 定期的な接続チェックとSTOP自動送信
+    checkConnectionAndAutoStop();
 }
 
 void WebServerManager::setupRoutes() {
@@ -23,9 +31,40 @@ void WebServerManager::setupRoutes() {
 }
 
 void WebServerManager::handleRoot() {
+    String clientIP = server_.client().remoteIP().toString();
+    
+    // コントローラーのタイムアウトチェック
+    unsigned long currentTime = millis();
+    if (isControllerActive_ && (currentTime - lastActivityTime_ > CONTROLLER_TIMEOUT_MS)) {
+        Serial.printf("[WEB] Controller timeout. Releasing controller: %s\n", currentControllerIP_.c_str());
+        releaseController();
+    }
+    
     String html = webContentManager_.getCompleteHTML();
+    
+    // 現在他のデバイスが制御中かチェック
+    if (isControllerActive_ && !isCurrentController(clientIP)) {
+        // 他のデバイスが制御中の場合、使用中メッセージを表示
+        html.replace("<!-- DEVICE_STATUS_INJECTION -->", 
+                     "<div id='device-busy-warning' style='position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); "
+                     "background: rgba(255, 0, 0, 0.9); color: white; padding: 20px; border-radius: 10px; "
+                     "font-size: 18px; text-align: center; z-index: 9999; font-weight: bold;'>"
+                     "現在他デバイスが使用中。<br>操作できません。<br><br>"
+                     "<small>制御中デバイス: " + currentControllerIP_ + "</small></div>"
+                     "<style>#joystick-container, #control-buttons { pointer-events: none; opacity: 0.3; }</style>");
+        Serial.printf("[WEB] Device busy response sent to: %s (controller: %s)\n", clientIP.c_str(), currentControllerIP_.c_str());
+    } else {
+        // 利用可能な場合の通常のHTMLにデバイス制御スクリプトを追加
+        html.replace("<!-- DEVICE_STATUS_INJECTION -->", 
+                     "<script>"
+                     "let deviceIP = '" + clientIP + "';"
+                     "let isController = " + (isCurrentController(clientIP) ? "true" : "false") + ";"
+                     "console.log('Device IP:', deviceIP, 'Is Controller:', isController);"
+                     "</script>");
+    }
+    
     server_.send(200, "text/html", html);
-    Serial.printf("[WEB] Served complete HTML (%d bytes)\n", html.length());
+    Serial.printf("[WEB] Served complete HTML (%d bytes) to %s\n", html.length(), clientIP.c_str());
 }
 
 void WebServerManager::handleControl() {
@@ -33,6 +72,15 @@ void WebServerManager::handleControl() {
         server_.send(405, "text/plain", "Method Not Allowed");
         Serial.println("[WEB] /control - Method Not Allowed");
         return;
+    }
+
+    String clientIP = server_.client().remoteIP().toString();
+    unsigned long currentTime = millis();
+    
+    // コントローラーのタイムアウトチェック
+    if (isControllerActive_ && (currentTime - lastActivityTime_ > CONTROLLER_TIMEOUT_MS)) {
+        Serial.printf("[WEB] Controller timeout. Releasing controller: %s\n", currentControllerIP_.c_str());
+        releaseController();
     }
 
     String body = server_.arg("plain");
@@ -44,39 +92,60 @@ void WebServerManager::handleControl() {
         errorResponseDoc["status"] = "Invalid JSON";
         errorResponseDoc["error"] = true;
         errorResponseDoc["calibrated"] = motorController_.isCalibrated();
+        errorResponseDoc["device_busy"] = false;
         String errorResponseString;
         serializeJson(errorResponseDoc, errorResponseString);
         server_.send(400, "application/json", errorResponseString);
-        Serial.printf("[WEB] /control - Invalid JSON received: %s\n", error.c_str());
-        motorController_.stopMotors();
+        Serial.printf("[WEB] /control - Invalid JSON received from %s: %s\n", clientIP.c_str(), error.c_str());
         return;
     }
 
     const char* action = doc["action"];
     String responseMessage;
     int httpStatusCode = 200;
-    StaticJsonDocument<128> responseDoc;
+    StaticJsonDocument<256> responseDoc;
 
     if (action == nullptr) {
         responseDoc["status"] = "Unknown action";
         responseDoc["error"] = true;
         responseDoc["calibrated"] = motorController_.isCalibrated();
+        responseDoc["device_busy"] = false;
         serializeJson(responseDoc, responseMessage);
         server_.send(400, "application/json", responseMessage);
-        Serial.println("[WEB] /control - Unknown action (null)");
-        motorController_.stopMotors();
+        Serial.printf("[WEB] /control - Unknown action (null) from %s\n", clientIP.c_str());
         return;
-    }    Serial.printf("[WEB] /control - Action: %s\n", action);
+    }
 
-    // ★修正: 複数の処理経路による競合を解消
+    Serial.printf("[WEB] /control - Action: %s from %s\n", action, clientIP.c_str());
+
+    // ★重要: 制御権チェック（ping以外の全アクションに適用）
+    if (strcmp(action, "ping") != 0) {
+        if (!canBecomeController(clientIP)) {
+            // 他のデバイスが制御中の場合
+            responseDoc["status"] = "現在他デバイスが使用中。操作できません。";
+            responseDoc["error"] = true;
+            responseDoc["device_busy"] = true;
+            responseDoc["current_controller"] = currentControllerIP_;
+            responseDoc["calibrated"] = motorController_.isCalibrated();
+            responseDoc["motors_enabled"] = false;
+            serializeJson(responseDoc, responseMessage);
+            server_.send(423, "application/json", responseMessage); // 423 Locked
+            Serial.printf("[WEB] Device busy response sent to %s (controller: %s)\n", clientIP.c_str(), currentControllerIP_.c_str());
+            return;
+        }
+        
+        // 制御権を取得/更新
+        setCurrentController(clientIP);
+    }    // ★修正: 複数の処理経路による競合を解消
     // joystick actionのみをサポート、他の経路は削除
     if (strcmp(action, "joystick") == 0) {
         if (!motorController_.isCalibrated()) {
             responseDoc["status"] = "Error: ESCs not calibrated. Please press Start.";
             responseDoc["error"] = true;
             responseDoc["calibrated"] = false;
+            responseDoc["device_busy"] = false;
             httpStatusCode = 400;
-            Serial.println("[WEB] Control command received before ESC calibration.");
+            Serial.printf("[WEB] Control command received before ESC calibration from %s.\n", clientIP.c_str());
             motorController_.stopMotors();
         } else {
             if (doc.containsKey("x") && doc.containsKey("y")) {
@@ -91,22 +160,25 @@ void WebServerManager::handleControl() {
                     responseDoc["error"] = true;
                     responseDoc["calibrated"] = motorController_.isCalibrated();
                     responseDoc["motors_enabled"] = false;
+                    responseDoc["device_busy"] = false;
                     httpStatusCode = 400;
-                    Serial.printf("[WEB] Joystick coordinates out of bounds: x=%.2f, y=%.2f, radius=%.2f\n", joystick_x, joystick_y, joystick_radius);
+                    Serial.printf("[WEB] Joystick coordinates out of bounds from %s: x=%.2f, y=%.2f, radius=%.2f\n", clientIP.c_str(), joystick_x, joystick_y, joystick_radius);
                     return; // Early return to avoid further processing
                 }
                 
                 // Additional safety: ensure joystick_radius is reasonable
                 if (joystick_radius < 10 || joystick_radius > 500) {
                     joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
-                    Serial.printf("[WEB] Invalid joystick_radius value, using default: %.2f\n", joystick_radius);
+                    Serial.printf("[WEB] Invalid joystick_radius value from %s, using default: %.2f\n", clientIP.c_str(), joystick_radius);
                 }
                 
-                Serial.printf("[WEB] ★UNIFIED PATH★ Received joystick command: x=%.2f, y=%.2f, radius=%.2f\n", joystick_x, joystick_y, joystick_radius);
+                Serial.printf("[WEB] ★UNIFIED PATH★ Received joystick command from %s: x=%.2f, y=%.2f, radius=%.2f\n", clientIP.c_str(), joystick_x, joystick_y, joystick_radius);
                 motorController_.drive(joystick_x, joystick_y, joystick_radius);
                 responseDoc["status"] = "Joystick input received (UNIFIED PATH).";
                 responseDoc["calibrated"] = true;
                 responseDoc["motors_enabled"] = true;
+                responseDoc["device_busy"] = false;
+                responseDoc["controller_ip"] = clientIP;
                 
                 // Add debug information to response
                 responseDoc["debug"]["received_x"] = joystick_x;
@@ -120,54 +192,65 @@ void WebServerManager::handleControl() {
                 responseDoc["error"] = true;
                 responseDoc["calibrated"] = motorController_.isCalibrated();
                 responseDoc["motors_enabled"] = false;
+                responseDoc["device_busy"] = false;
                 httpStatusCode = 400;
-                Serial.println("[WEB] Control command missing x/y data.");
+                Serial.printf("[WEB] Control command missing x/y data from %s.\n", clientIP.c_str());
                 motorController_.stopMotors();
             }
         }
     } else if (strcmp(action, "start") == 0) {
         if (!motorController_.isCalibrated()) {
-            Serial.println("[WEB] Received start command, initiating pulse signals and ESC calibration.");
+            Serial.printf("[WEB] Received start command from %s, initiating pulse signals and ESC calibration.\n", clientIP.c_str());
             motorController_.startPulseSignals();
             motorController_.calibrateESCs();
             motorController_.setCanRunMotors(true);
             responseDoc["status"] = "ESCs calibrated. Motors enabled.";
             responseDoc["calibrated"] = true;
             responseDoc["motors_enabled"] = true;
-            Serial.println("[WEB] ESCs calibrated. Motors enabled.");
+            responseDoc["device_busy"] = false;
+            responseDoc["controller_ip"] = clientIP;
+            Serial.printf("[WEB] ESCs calibrated. Motors enabled for %s.\n", clientIP.c_str());
         } else {
             motorController_.startPulseSignals();
             motorController_.setCanRunMotors(true);
             responseDoc["status"] = "ESCs already calibrated. Motors re-enabled.";
             responseDoc["calibrated"] = true;
             responseDoc["motors_enabled"] = true;
-            Serial.println("[WEB] Received start command, but ESCs already calibrated. Motors re-enabled.");
+            responseDoc["device_busy"] = false;
+            responseDoc["controller_ip"] = clientIP;
+            Serial.printf("[WEB] Received start command from %s, but ESCs already calibrated. Motors re-enabled.\n", clientIP.c_str());
         }
     } else if (strcmp(action, "stop") == 0) {
-        Serial.println("[WEB] Received stop command.");
+        Serial.printf("[WEB] Received stop command from %s.\n", clientIP.c_str());
         motorController_.stopMotors();
+        releaseController(); // ★追加: 停止時に制御権を解放
         responseDoc["status"] = "Motors stopped. Press Start to re-enable.";
         responseDoc["calibrated"] = motorController_.isCalibrated();
         responseDoc["motors_enabled"] = false;
-        Serial.println("[WEB] Motors stopped by command. UI disabled until restart.");
+        responseDoc["device_busy"] = false;
+        Serial.printf("[WEB] Motors stopped by command from %s. UI disabled until restart.\n", clientIP.c_str());
     } else if (strcmp(action, "ping") == 0) {
         // Simple ping response for connection testing
         responseDoc["status"] = "Server online";
         responseDoc["calibrated"] = motorController_.isCalibrated();
         responseDoc["motors_enabled"] = motorController_.canRunMotors();
-        Serial.println("[WEB] Ping request received");
+        responseDoc["device_busy"] = (isControllerActive_ && !isCurrentController(clientIP));
+        responseDoc["controller_ip"] = currentControllerIP_;
+        responseDoc["is_controller"] = isCurrentController(clientIP);
+        Serial.printf("[WEB] Ping request received from %s\n", clientIP.c_str());
     } else {
         responseDoc["status"] = "Unknown action: " + String(action);
         responseDoc["error"] = true;
         responseDoc["calibrated"] = motorController_.isCalibrated();
         responseDoc["motors_enabled"] = motorController_.canRunMotors();
+        responseDoc["device_busy"] = false;
         httpStatusCode = 400;
-        Serial.printf("[WEB] Unknown action: %s\n", action);
-    }
-
-    // 応答を送信
+        Serial.printf("[WEB] Unknown action from %s: %s\n", clientIP.c_str(), action);
+    }    // 応答を送信
     serializeJson(responseDoc, responseMessage);
     server_.send(httpStatusCode, "application/json", responseMessage);
+    
+    Serial.printf("[WEB] Response sent to %s: status=%d\n", clientIP.c_str(), httpStatusCode);
 }
 
 void WebServerManager::enableDebugMode(bool enable) {
@@ -216,4 +299,137 @@ void WebServerManager::handleLogError() {
     Serial.printf("  Timestamp: %s\n", timestamp.c_str());
 
     server_.send(200, "text/plain", "Error logged successfully");
+}
+
+// ★追加: 複数デバイス制御のためのメソッド実装
+
+bool WebServerManager::isCurrentController(const String& clientIP) {
+    return isControllerActive_ && (currentControllerIP_ == clientIP);
+}
+
+bool WebServerManager::canBecomeController(const String& clientIP) {
+    unsigned long currentTime = millis();
+    
+    // タイムアウトチェック
+    if (isControllerActive_ && (currentTime - lastActivityTime_ > CONTROLLER_TIMEOUT_MS)) {
+        Serial.printf("[WEB] Controller timeout detected. Releasing: %s\n", currentControllerIP_.c_str());
+        releaseController();
+    }
+    
+    // 制御中でない、または現在のコントローラーと同じIPの場合は制御可能
+    return !isControllerActive_ || (currentControllerIP_ == clientIP);
+}
+
+void WebServerManager::setCurrentController(const String& clientIP) {
+    // ★追加: 制御権変更時の自動STOP処理
+    if (isControllerActive_ && currentControllerIP_ != clientIP && motorController_.canRunMotors()) {
+        // 制御権が他のデバイスに移る場合、前の制御デバイスのために自動STOP
+        Serial.printf("[WEB] Controller changing from %s to %s - sending auto STOP\n", 
+                     currentControllerIP_.c_str(), clientIP.c_str());
+        sendAutoStopCommand();
+    }
+    
+    if (!isControllerActive_ || currentControllerIP_ != clientIP) {
+        currentControllerIP_ = clientIP;
+        isControllerActive_ = true;
+        Serial.printf("[WEB] Controller set to: %s\n", clientIP.c_str());
+    }
+    lastActivityTime_ = millis(); // アクティビティ時刻を更新
+}
+
+void WebServerManager::releaseController() {
+    if (isControllerActive_) {
+        Serial.printf("[WEB] Controller released: %s\n", currentControllerIP_.c_str());
+        currentControllerIP_ = "";
+        isControllerActive_ = false;
+        lastActivityTime_ = 0;
+    }
+}
+
+void WebServerManager::handleDeviceBusy() {
+    StaticJsonDocument<128> busyResponse;
+    busyResponse["status"] = "現在他デバイスが使用中。操作できません。";
+    busyResponse["error"] = true;
+    busyResponse["device_busy"] = true;
+    busyResponse["current_controller"] = currentControllerIP_;
+    busyResponse["calibrated"] = motorController_.isCalibrated();
+    busyResponse["motors_enabled"] = false;
+    
+    String responseString;
+    serializeJson(busyResponse, responseString);
+    server_.send(423, "application/json", responseString); // 423 Locked
+}
+
+// ★追加: 接続監視とSTOP自動送信のためのメソッド実装
+
+void WebServerManager::checkConnectionAndAutoStop() {
+    unsigned long currentTime = millis();
+    
+    // 5秒間隔でチェック
+    if (currentTime - lastConnectionCheck_ < CONNECTION_CHECK_INTERVAL) {
+        return;
+    }
+    lastConnectionCheck_ = currentTime;
+    
+    // 制御中でモーターが動作している場合のみチェック
+    if (!isControllerActive_ || !motorController_.canRunMotors()) {
+        return;
+    }
+    
+    // タイムアウトチェック（3分間アクティビティなし）
+    if (currentTime - lastActivityTime_ > CONTROLLER_TIMEOUT_MS) {
+        Serial.printf("[WEB] Controller timeout detected: %s (%.1f minutes)\n", 
+                     currentControllerIP_.c_str(), 
+                     (float)(currentTime - lastActivityTime_) / 60000.0);
+        
+        // タイムアウト時は自動STOP送信
+        sendAutoStopCommand();
+        releaseController();
+        return;
+    }
+    
+    // 接続クライアント数をチェック（Wi-Fi APとして動作している場合）
+    int connectedClients = WiFi.softAPgetStationNum();
+    
+    // 制御中のデバイスが切断された可能性をチェック
+    if (connectedClients == 0 && isControllerActive_) {
+        Serial.printf("[WEB] All clients disconnected - sending auto STOP for safety\n");
+        sendAutoStopCommand();
+        releaseController();
+    } else if (connectedClients > 0) {
+        // クライアントが接続されているが、制御中デバイスの接続状態は直接確認できないため
+        // アクティビティベースの判断のみ使用
+        Serial.printf("[WEB] %d client(s) connected, controller: %s, last activity: %.1fs ago\n",
+                     connectedClients, currentControllerIP_.c_str(),
+                     (float)(currentTime - lastActivityTime_) / 1000.0);
+    }
+}
+
+void WebServerManager::sendAutoStopCommand() {
+    if (!motorController_.canRunMotors()) {
+        return; // 既に停止している場合は何もしない
+    }
+    
+    Serial.println("[WEB] ★AUTO STOP★ Sending automatic stop command for safety");
+    
+    // モーターを停止
+    motorController_.stopMotors();
+    
+    // 制御権も解放（ここで呼ぶか、呼び出し元で呼ぶかは状況による）
+    // releaseController(); // 呼び出し元で処理する
+    
+    Serial.println("[WEB] Auto stop command executed successfully");
+}
+
+bool WebServerManager::isClientConnected(const String& clientIP) {
+    // ESP32/Pico WのWi-Fi APモードでは、個別クライアントの接続状態を
+    // 直接確認する標準的な方法が限られているため、
+    // アクティビティベースの判断を主に使用
+    
+    // 代替手段として、最後のアクティビティ時刻から判断
+    unsigned long currentTime = millis();
+    unsigned long timeSinceActivity = currentTime - lastActivityTime_;
+    
+    // 30秒以内にアクティビティがあれば接続中と判断
+    return (timeSinceActivity < 30000);
 }

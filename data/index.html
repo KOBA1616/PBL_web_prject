@@ -97,16 +97,18 @@
     </style>
 </head>
 <body>
+    <!-- DEVICE_STATUS_INJECTION -->
+    
     <!-- <h1>Pico W Robot Control</h1> --> <!-- Removed h1 tag -->
     <!-- <p>Control your robot using the buttons and joystick below.</p> --> <!-- Removed p tag -->
 
     <div id="status_display">Waiting for connection...</div>
-    <div class="action-buttons">
+    <div class="action-buttons" id="control-buttons">
         <button class="action-button" id="start">Start Calibration</button>
         <button class="action-button stop-button" id="stop">Stop Motors</button>
     </div>
 
-    <div class="controls">
+    <div class="controls" id="joystick-container">
         <div id="joystick-base">
             <div id="joystick-handle"></div>
         </div>

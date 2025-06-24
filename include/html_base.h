@@ -17,14 +17,16 @@ const char html_header[] PROGMEM = R"HTML(
 const char html_body_start[] PROGMEM = R"HTML(    </style>
 </head>
 <body>
+    <!-- DEVICE_STATUS_INJECTION -->
+    
     <div id="status_display">Waiting for connection...</div>
     
-    <div class="action-buttons">
+    <div class="action-buttons" id="control-buttons">
         <button class="action-button" id="start">START</button>
         <button class="action-button stop-button" id="stop">STOP</button>
     </div>
 
-    <div class="controls">
+    <div class="controls" id="joystick-container">
         <div id="joystick-base">
             <div id="joystick-handle"></div>
         </div>

@@ -66,9 +66,11 @@ String WebContentManager::getCompleteHTML() {
                         
                         // 移動平均システム初期化
                         initializeMovingAverage();
-                        
-                        // ネットワーク監視開始
+                          // ネットワーク監視開始
                         startNetworkMonitoring();
+                        
+                        // ★追加: デバイス状態監視開始
+                        startDeviceStatusMonitoring();
                         
                         // 接続テスト開始
                         startStatusPolling();
