@@ -12,6 +12,11 @@ const char js_core[] PROGMEM = R"JS(
         const stopButton = document.getElementById('stop');
         const statusDisplay = document.getElementById('status_display');
 
+        // ★追加: ステータス表示制御変数（ちらつき軽減）
+        let lastStatusUpdate = 0;
+        let lastStatusMessage = '';
+        const STATUS_UPDATE_THROTTLE = 500; // 500ms間隔でステータス更新を制限
+
         // Verify elements exist and log missing ones
         if (!joystickBase) handleComponentError('DOM', new Error('joystick-base element not found'));
         if (!joystickHandle) handleComponentError('DOM', new Error('joystick-handle element not found')); 
@@ -22,6 +27,14 @@ const char js_core[] PROGMEM = R"JS(
         // === CORE FUNCTIONS ===
           function updateStatus(message) {
             try {
+                const now = Date.now();
+                
+                // ステータス更新の間隔をチェック
+                if (now - lastStatusUpdate < STATUS_UPDATE_THROTTLE && message === lastStatusMessage) {
+                    // 前回と同じメッセージで、かつ間隔内の場合は更新をスキップ
+                    return;
+                }
+                
                 if (statusDisplay) {
                     statusDisplay.textContent = message;
                     
@@ -39,9 +52,16 @@ const char js_core[] PROGMEM = R"JS(
                     } else {
                         statusDisplay.style.backgroundColor = '#e0e0e0';
                         statusDisplay.style.color = '#333';
-                    }
+                    }                }
+                
+                // ★修正: デバッグログも制限（ちらつき時のログ量軽減）
+                if (message !== 'Standby') { // Standbyメッセージはログ出力しない
+                    logToSerial('debug', `Status updated: ${message}`);
                 }
-                logToSerial('debug', `Status updated: ${message}`);
+                
+                // ステータス更新情報を保存
+                lastStatusUpdate = now;
+                lastStatusMessage = message;
             } catch (error) {
                 handleComponentError('Status', error);
             }
@@ -117,12 +137,12 @@ const char js_core[] PROGMEM = R"JS(
                     if (data.controller_ip || data.is_controller) {
                         enableAllControls();
                     }
-                    
-                    if (command === 'joystick') {
+                      if (command === 'joystick') {
                         if (body.x === 0 && body.y === 0) {
                             updateStatus('Standby');
-                        } else if (data.status) {
-                            updateStatus(data.status);
+                        } else {
+                            // ★修正: ジョイスティック操作中はステータス更新を控える（ちらつき軽減）
+                            // ステータス表示を更新せず、サイレント処理
                         }
                     } else if (data.status) {
                         updateStatus(data.status);

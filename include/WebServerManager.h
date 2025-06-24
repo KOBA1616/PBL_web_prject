@@ -27,11 +27,10 @@ private:
     unsigned long lastActivityTime_;       // 最後のアクティビティ時刻
     bool isControllerActive_;              // コントローラーがアクティブかどうか
     static const unsigned long CONTROLLER_TIMEOUT_MS = 60000; // 1分（60秒）でタイムアウト
-    
-    // ★追加: 接続監視とSTOP自動送信のためのメンバー変数
+      // ★追加: 接続監視とSTOP自動送信のためのメンバー変数
     bool lastMotorState_;                  // 前回のモーター状態
     unsigned long lastConnectionCheck_;    // 最後の接続チェック時刻
-    static const unsigned long CONNECTION_CHECK_INTERVAL = 5000; // 5秒間隔で接続チェック
+    static const unsigned long CONNECTION_CHECK_INTERVAL = 10000; // ★修正: 10秒間隔で接続チェック（ちらつき軽減）
 
     void setupRoutes();
     void handleRoot();

@@ -165,8 +165,7 @@ void WebServerManager::handleControl() {
                     joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
                     Serial.printf("[WEB] Invalid joystick_radius value from %s, using default: %.2f\n", clientIP.c_str(), joystick_radius);
                 }
-                
-                Serial.printf("[WEB] ★UNIFIED PATH★ Received joystick command from %s: x=%.2f, y=%.2f, radius=%.2f\n", clientIP.c_str(), joystick_x, joystick_y, joystick_radius);
+                  Serial.printf("[WEB] ★UNIFIED PATH★ Received joystick command from %s: x=%.2f, y=%.2f, radius=%.2f\n", clientIP.c_str(), joystick_x, joystick_y, joystick_radius);
                 motorController_.drive(joystick_x, joystick_y, joystick_radius);
                 responseDoc["status"] = "Joystick input received (UNIFIED PATH).";
                 responseDoc["calibrated"] = true;
@@ -174,13 +173,14 @@ void WebServerManager::handleControl() {
                 responseDoc["device_busy"] = false;
                 responseDoc["controller_ip"] = clientIP;
                 
+                // ★修正: ジョイスティック操作時のデバッグ情報を抑制（ちらつき軽減）
                 // Add debug information to response
-                responseDoc["debug"]["received_x"] = joystick_x;
-                responseDoc["debug"]["received_y"] = joystick_y;
-                responseDoc["debug"]["max_displacement"] = joystick_radius;
-                responseDoc["debug"]["normalized_x"] = joystick_x / joystick_radius;
-                responseDoc["debug"]["normalized_y"] = joystick_y / joystick_radius;
-                responseDoc["debug"]["timestamp"] = millis();
+                // responseDoc["debug"]["received_x"] = joystick_x;
+                // responseDoc["debug"]["received_y"] = joystick_y;
+                // responseDoc["debug"]["max_displacement"] = joystick_radius;
+                // responseDoc["debug"]["normalized_x"] = joystick_x / joystick_radius;
+                // responseDoc["debug"]["normalized_y"] = joystick_y / joystick_radius;
+                // responseDoc["debug"]["timestamp"] = millis();
             } else {
                 responseDoc["status"] = "Error: Missing x/y for joystick control.";
                 responseDoc["error"] = true;
@@ -244,7 +244,10 @@ void WebServerManager::handleControl() {
     serializeJson(responseDoc, responseMessage);
     server_.send(httpStatusCode, "application/json; charset=utf-8", responseMessage);
     
-    Serial.printf("[WEB] Response sent to %s: status=%d with UTF-8 encoding\n", clientIP.c_str(), httpStatusCode);
+    // ★修正: ジョイスティック操作時のレスポンスログを抑制（ちらつき軽減）
+    if (strcmp(action, "joystick") != 0) {
+        Serial.printf("[WEB] Response sent to %s: status=%d with UTF-8 encoding\n", clientIP.c_str(), httpStatusCode);
+    }
 }
 
 void WebServerManager::enableDebugMode(bool enable) {
@@ -357,9 +360,7 @@ void WebServerManager::handleDeviceBusy() {
 // ★追加: 接続監視とSTOP自動送信のためのメソッド実装
 
 void WebServerManager::checkConnectionAndAutoStop() {
-    unsigned long currentTime = millis();
-    
-    // 5秒間隔でチェック
+    unsigned long currentTime = millis();      // ★修正: 10秒間隔でチェック（ちらつき軽減）
     if (currentTime - lastConnectionCheck_ < CONNECTION_CHECK_INTERVAL) {
         return;
     }

@@ -75,11 +75,10 @@ const char js_joystick[] PROGMEM = R"JS(
                     // ゼロ近辺では即座に送信（迅速な停止のため）
                     shouldSend = timeSinceLastSend > 30;
                 }
-                
-                // ★追加: 座標ずれのデバッグ情報
-                console.log(`[JOYSTICK] Mouse:(${clientX},${clientY}) Center:(${joystickCenterX},${joystickCenterY}) ` +
-                           `Raw:(${rawX},${rawY}) Handle:(${handleX.toFixed(1)},${handleY.toFixed(1)}) ` +
-                           `Distance:${distance.toFixed(1)}/${maxDisplacement} IsNonZero:${isNonZeroPosition} Send:${shouldSend}`);
+                  // ★修正: デバッグログを最小限に抑制（ちらつき軽減）
+                // console.log(`[JOYSTICK] Mouse:(${clientX},${clientY}) Center:(${joystickCenterX},${joystickCenterY}) ` +
+                //            `Raw:(${rawX},${rawY}) Handle:(${handleX.toFixed(1)},${handleY.toFixed(1)}) ` +
+                //            `Distance:${distance.toFixed(1)}/${maxDisplacement} IsNonZero:${isNonZeroPosition} Send:${shouldSend}`);
                 
                 if (shouldSend) {
                     let angleDegrees = (angle * 180 / Math.PI + 360) % 360;
@@ -87,12 +86,11 @@ const char js_joystick[] PROGMEM = R"JS(
                     // 正規化座標計算（-1.0 to 1.0）
                     const normalizedX = handleX / maxDisplacement;
                     const normalizedY = handleY / maxDisplacement;
-                    
-                    // ★重要: 送信データのデバッグ
-                    console.log(`*** JOYSTICK SEND DATA ***`);
-                    console.log(`Visual Handle Position: (${handleX.toFixed(2)}, ${handleY.toFixed(2)})`);
-                    console.log(`Normalized: (${normalizedX.toFixed(3)}, ${normalizedY.toFixed(3)})`);
-                    console.log(`Angle: ${angleDegrees.toFixed(1)}°, Distance: ${distance.toFixed(1)}/${maxDisplacement}`);
+                      // ★修正: 送信データのデバッグを最小限に（ちらつき軽減）
+                    // console.log(`*** JOYSTICK SEND DATA ***`);
+                    // console.log(`Visual Handle Position: (${handleX.toFixed(2)}, ${handleY.toFixed(2)})`);
+                    // console.log(`Normalized: (${normalizedX.toFixed(3)}, ${normalizedY.toFixed(3)})`);
+                    // console.log(`Angle: ${angleDegrees.toFixed(1)}°, Distance: ${distance.toFixed(1)}/${maxDisplacement}`);
 
                     const joystickData = { 
                         x: Math.round(handleX * 10) / 10, // 小数点1位で丸める
@@ -101,7 +99,8 @@ const char js_joystick[] PROGMEM = R"JS(
                         max_d: Math.round(maxDisplacement * 10) / 10,
                         normalized_x: Math.round(normalizedX * 1000) / 1000,
                         normalized_y: Math.round(normalizedY * 1000) / 1000
-                    };                    console.log('Sending joystick data:', JSON.stringify(joystickData));
+                    };                    // ★修正: 送信ログを最小限に（ちらつき軽減）
+                    // console.log('Sending joystick data:', JSON.stringify(joystickData));
                     
                     sendControlCommand('joystick', joystickData);
                     
@@ -116,11 +115,9 @@ const char js_joystick[] PROGMEM = R"JS(
                     maxDisp: maxDisplacement
                 });
             }
-        }
-
-        function onDragStart(event) {
+        }        function onDragStart(event) {
             try {
-                console.log('onDragStart called, event type:', event.type);
+                // console.log('onDragStart called, event type:', event.type); // ★修正: ログ抑制
                 isDragging = true;
                 isJoystickActive = true;
                 joystickHandle.style.cursor = 'grabbing';
@@ -141,13 +138,13 @@ const char js_joystick[] PROGMEM = R"JS(
         function onDrag(event) {
             try {
                 if (!isDragging) return;
-                console.log('onDrag called, event type:', event.type);
+                // console.log('onDrag called, event type:', event.type); // ★修正: ログ抑制
                 calculateJoystickValues(event);
                 event.preventDefault();
             } catch (error) {
                 handleComponentError('JoystickDrag', error);
             }
-        }        function onDragEnd() {
+        }function onDragEnd() {
             try {
                 if (!isDragging) return;
                 isDragging = false;
@@ -307,7 +304,8 @@ const char js_joystick[] PROGMEM = R"JS(
                     if (timeSinceLastSend > 500) {
                         const currentPos = getCurrentJoystickPosition();
                         if (currentPos && (Math.abs(currentPos.x) > 3 || Math.abs(currentPos.y) > 3)) {
-                            console.log('[JOYSTICK] High-frequency resend - preventing motor stop');
+                            // ★修正: 高頻度送信ログを抑制（ちらつき軽減）
+                            // console.log('[JOYSTICK] High-frequency resend - preventing motor stop');
                             const joystickData = {
                                 x: Math.round(currentPos.x * 10) / 10,
                                 y: Math.round(currentPos.y * 10) / 10,
@@ -328,9 +326,9 @@ const char js_joystick[] PROGMEM = R"JS(
                     // ジョイスティックが非アクティブで停止状態の場合、定期的に停止信号を送信
                     const currentTime = Date.now();
                     const timeSinceLastSend = currentTime - lastSentTime;
-                    
-                    if (timeSinceLastSend > 2000) { // 2秒間隔で停止信号を送信
-                        console.log('[JOYSTICK] Periodic stop signal - ensuring motor stop');
+                      if (timeSinceLastSend > 2000) { // 2秒間隔で停止信号を送信
+                        // ★修正: 定期停止ログを抑制（ちらつき軽減）
+                        // console.log('[JOYSTICK] Periodic stop signal - ensuring motor stop');
                         sendControlCommand('joystick', { 
                             x: 0, 
                             y: 0, 
@@ -346,9 +344,9 @@ const char js_joystick[] PROGMEM = R"JS(
                     
                     // 最後の送信から1秒以上経過している場合、現在位置を再送信
                     if (timeSinceLastSend > 1000) {
-                        const currentPos = getCurrentJoystickPosition();
-                        if (currentPos && (Math.abs(currentPos.x) > 5 || Math.abs(currentPos.y) > 5)) {
-                            console.log('[JOYSTICK] Low-frequency resend - maintaining position');
+                        const currentPos = getCurrentJoystickPosition();                        if (currentPos && (Math.abs(currentPos.x) > 5 || Math.abs(currentPos.y) > 5)) {
+                            // ★修正: 低頻度送信ログを抑制（ちらつき軽減）
+                            // console.log('[JOYSTICK] Low-frequency resend - maintaining position');
                             const joystickData = {
                                 x: Math.round(currentPos.x * 10) / 10,
                                 y: Math.round(currentPos.y * 10) / 10,

@@ -4,11 +4,26 @@
 
 #include <Arduino.h>
 
-const char js_error_handling[] PROGMEM = R"JS(
-        // === ERROR HANDLING SYSTEM ===
+const char js_error_handling[] PROGMEM = R"JS(        // === ERROR HANDLING SYSTEM ===
+        
+        // ★追加: エラーログ送信の制限（ちらつき軽減）
+        let lastErrorLogTime = 0;
+        let lastErrorMessage = '';
+        const ERROR_LOG_THROTTLE = 2000; // 2秒間隔でエラーログ送信を制限
         
         // Error logging function to send errors to Pico W serial console
         function logToSerial(level, message, filename = '', line = 0, column = 0) {
+            // ★追加: エラーログのスロットリング
+            const now = Date.now();
+            if (level === 'error' && message === lastErrorMessage && (now - lastErrorLogTime) < ERROR_LOG_THROTTLE) {
+                return; // 同じエラーメッセージで短時間内の場合はスキップ
+            }
+            
+            if (level === 'error') {
+                lastErrorMessage = message;
+                lastErrorLogTime = now;
+            }
+            
             const errorData = {
                 level: level,
                 message: message,
