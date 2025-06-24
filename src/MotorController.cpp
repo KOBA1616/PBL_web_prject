@@ -102,13 +102,14 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         return;
     }
 
-    // ★修正: can_run_motors_チェックを削除
-    // 同じ座標での継続送信時に停止する原因となっていた
-    // 代わりに、非ゼロコマンドを受信した場合に自動的に再有効化する// Normalize joystick input to -1.0 to 1.0 range with bounds checking
-    // JS coordinate system: positive Y is "down", negative Y is "up"
-    // Motor control: positive norm_y = forward, negative norm_y = reverse
-    // Since "joystick down" should mean "reverse", we use y_val directly (not -y_val)
-      // Safety bounds checking to prevent division by zero or invalid values
+    // ★修正: can_run_motors_チェックを改良
+    // 同じ座標での継続送信時に停止する問題を解決
+    if (!can_run_motors_) {
+        Serial.println("[MOTOR] Drive command received but motors disabled. Ignoring.");
+        return;
+    }
+
+    // Safety bounds checking to prevent division by zero or invalid values
     if (joystick_radius <= 0) {
         Serial.println("[MOTOR] Invalid joystick_radius, using default");
         joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
@@ -123,55 +124,90 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     
     // Final normalization to ensure exact -1.0 to 1.0 range
     norm_y = constrain(norm_y, -1.0, 1.0);
-    norm_x = constrain(norm_x, -1.0, 1.0);    // デバッグ情報を追加：座標系の確認
+    norm_x = constrain(norm_x, -1.0, 1.0);
+
+    // デバッグ情報を追加：座標系の確認
     Serial.printf("[MOTOR] Raw input joystick_x=%.2f joystick_y=%.2f norm_x=%.2f norm_y=%.2f\n", 
-                  joystick_x, joystick_y, norm_x, norm_y);    // Check if this is a zero command (joystick at center) with improved threshold
+                  joystick_x, joystick_y, norm_x, norm_y);
+    // ★追加: ジョイスティック座標系の詳細デバッグ
+    Serial.printf("[MOTOR] ★COORDINATE DEBUG★ joystick_x=%.3f joystick_y=%.3f joystick_radius=%.3f\n", 
+                  joystick_x, joystick_y, joystick_radius);
+    Serial.printf("[MOTOR] ★NORMALIZATION★ norm_x=%.3f norm_y=%.3f (before motor logic)\n", 
+                  norm_x, norm_y);
+
+    // Check if this is a zero command (joystick at center) with improved threshold
     bool isZeroCommand = (abs(norm_x) < 0.05 && abs(norm_y) < 0.05); // デッドゾーンを少し拡大
-      // ★修正: 非ゼロコマンドの場合は常にモーターを有効にし、同じ座標でも停止しない
+    
+    // ★追加: 継続送信デバッグ情報
+    static float lastNormX = 0, lastNormY = 0;
+    static unsigned long lastPositionChangeTime = 0;
+    unsigned long currentTime = millis();
+    
+    bool positionChanged = (abs(norm_x - lastNormX) > 0.01) || (abs(norm_y - lastNormY) > 0.01);
+    if (positionChanged) {
+        lastPositionChangeTime = currentTime;
+        lastNormX = norm_x;
+        lastNormY = norm_y;
+        Serial.printf("[MOTOR] ★POSITION CHANGED★ New position: (%.3f, %.3f)\n", norm_x, norm_y);
+    } else if (!isZeroCommand) {
+        // 同じ座標での継続送信を記録
+        unsigned long samePositionDuration = currentTime - lastPositionChangeTime;
+        if (samePositionDuration > 1000) { // 1秒以上同じ位置
+            static unsigned long lastSamePositionLog = 0;
+            if (currentTime - lastSamePositionLog > 2000) // 2秒間隔でログ
+                Serial.printf("[MOTOR] ★SAME POSITION CONTINUE★ (%.3f, %.3f) for %.1fs - SHOULD CONTINUE ROTATING\n", 
+                             norm_x, norm_y, (float)samePositionDuration / 1000.0);
+                lastSamePositionLog = currentTime;
+        }
+    }
+
+    // ★修正: 非ゼロコマンドの場合は常にモーターを有効にし、同じ座標でも停止しない
     if (!isZeroCommand) {
         unsigned long currentTime = millis();
         lastNonZeroCommandTime_ = currentTime;
         isMotorActive_ = true;
-        can_run_motors_ = true; // ★重要: 非ゼロコマンドで自動復帰
+        // ★重要: 非ゼロコマンドで自動復帰（同じ座標でも継続実行を保証）
+        can_run_motors_ = true;
         lastCommandTime_ = currentTime; // Update last command time
-        // 非ゼロコマンドは常に処理を継続
-        isMotorActive_ = true;
-        lastCommandTime_ = currentTime; // Update last command time
-        // 非ゼロコマンドは常に処理を継続
-          // 5秒間隔でデバッグ情報を出力（連続出力を避ける）
-        static unsigned long lastDebugTime = 0;
-        if (currentTime - lastDebugTime > 2000) { // 2秒間隔に短縮
-            Serial.printf("[MOTOR] ★CONTINUOUS OPERATION★ norm_x=%.3f norm_y=%.3f lastCommandTime=%lu timeSinceLastCommand=%lu\n", 
-                         norm_x, norm_y, lastCommandTime_, currentTime - lastCommandTime_);
-            Serial.printf("[MOTOR] Status: isMotorActive=%s can_run_motors=%s isZeroCommand=%s\n",
-                         isMotorActive_ ? "true" : "false",
-                         can_run_motors_ ? "true" : "false", 
-                         isZeroCommand ? "true" : "false");
-            lastDebugTime = currentTime;
-        }} else if (isZeroCommand && isMotorActive_) {
-        // ゼロコマンド（ジョイスティック中央）を受信した場合のみ、短時間無視する機能を適用
-        // 微小な途絶を無視するため、無視期間を500msに延長
-        unsigned long currentTime = millis();
-        const unsigned long EXTENDED_IGNORE_MS = 500; // 微小な途絶を無視
         
-        if (currentTime - lastNonZeroCommandTime_ < EXTENDED_IGNORE_MS) {
-            // Ignore zero command for extended duration to handle communication glitches
-            lastCommandTime_ = currentTime; // Update to prevent timeout
-            Serial.printf("[MOTOR] Ignoring zero command during extended ignore period (%.2fms remaining)\n", 
-                         (float)(EXTENDED_IGNORE_MS - (currentTime - lastNonZeroCommandTime_)));
+        // ★追加: 継続的な同じ座標送信もサポート
+        // 座標が変わらなくても、非ゼロコマンドは有効として扱う
+        
+        // 5秒間隔でデバッグ情報を出力（連続出力を避ける）
+        static unsigned long lastDebugTime = 0;
+        if (currentTime - lastDebugTime > 5000) { // 5秒間隔
+            Serial.printf("[MOTOR] ★CONTINUOUS OPERATION★ norm_x=%.3f norm_y=%.3f (same coordinates OK)\n", 
+                         norm_x, norm_y);
+            Serial.printf("[MOTOR] Status: isMotorActive=%s can_run_motors=%s\n",
+                         isMotorActive_ ? "true" : "false",
+                         can_run_motors_ ? "true" : "false");
+            lastDebugTime = currentTime;
+        }    } else if (isZeroCommand && isMotorActive_) {
+        // ゼロコマンド（ジョイスティック中央）を受信した場合の処理
+        // ★修正: より迅速な停止処理
+        unsigned long currentTime = millis();
+        const unsigned long ZERO_IGNORE_MS = 100; // 100msに短縮（より迅速な停止）
+        
+        if (currentTime - lastNonZeroCommandTime_ < ZERO_IGNORE_MS) {
+            // 短時間のゼロコマンドは無視（通信の一時的な途絶対策）
+            lastCommandTime_ = currentTime; // タイムアウト防止
+            Serial.printf("[MOTOR] Ignoring zero command for %.0fms (glitch protection)\n", 
+                         (float)(ZERO_IGNORE_MS - (currentTime - lastNonZeroCommandTime_)));
             return;
         } else {
-            // Zero command after ignore period, stop motors
-            Serial.println("[MOTOR] Zero command confirmed after ignore period - stopping motors");
+            // ゼロコマンドが確定、即座に停止
+            Serial.println("[MOTOR] ★IMMEDIATE STOP★ Zero command confirmed - stopping motors");
             isMotorActive_ = false;
         }
+    } else if (isZeroCommand && !isMotorActive_) {
+        // 既に停止状態でゼロコマンドを受信した場合
+        lastCommandTime_ = millis(); // タイムアウト防止のためタイムスタンプ更新
     }
     
-    // 非ゼロコマンドが継続送信されている場合の追加保護
+    // ★重要: 非ゼロコマンドが継続送信されている場合の追加保護
     // 同じ座標でもlastCommandTime_が更新されることを保証
     if (!isZeroCommand) {
-        // 追加のタイムスタンプ更新（確実性のため）
-        lastCommandTime_ = millis();
+        lastCommandTime_ = millis(); // 確実にタイムスタンプを更新
     }// Motor control logic:
     // Joystick coordinate system: positive Y = down = reverse, negative Y = up = forward
     // We want: positive forward_power = forward motion, negative forward_power = reverse motion
@@ -317,21 +353,18 @@ void MotorController::update() {
     // ★ 追加: パルス信号が開始されていない場合は何もしない
     if (!pulse_signals_started_) {
         return;
-    }
-
-    // ★修正: シンプルなタイムアウト処理
-    // 非ゼロコマンド送信中は2秒間完全に反応がない場合のみ停止
+    }    // ★修正: シンプルなタイムアウト処理
+    // 非ゼロコマンド送信中は3秒間完全に反応がない場合のみ停止
     // 同じ座標の継続送信では停止しない
     unsigned long currentTime = millis();
     unsigned long timeSinceLastCommand = currentTime - lastCommandTime_;
     
-    // 2秒間完全に反応がない場合のみタイムアウト
+    // 3秒間完全に反応がない場合のみタイムアウト
     if (timeSinceLastCommand > COMMAND_TIMEOUT_MS) {
         // モーターが動作状態で、パルス信号が停止状態でない場合は停止処理
         if (targetLeftPulse_ != esc_pulse_stop_us_ || targetRightPulse_ != esc_pulse_stop_us_ || 
             targetLeftReversePulse_ != REVERSE_SIGNAL_OFF_US || targetRightReversePulse_ != REVERSE_SIGNAL_OFF_US) {
-            
-            Serial.printf("[MOTOR] Communication timeout after %.2f seconds - stopping motors for safety.\n", 
+              Serial.printf("[MOTOR] Communication timeout after %.2f seconds - stopping motors for safety.\n", 
                          (float)timeSinceLastCommand / 1000.0);
             
             targetLeftPulse_ = esc_pulse_stop_us_;

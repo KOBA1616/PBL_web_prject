@@ -63,25 +63,23 @@ const char js_joystick[] PROGMEM = R"JS(
                     Math.pow(handleX - lastJoystickPosition.x, 2) + 
                     Math.pow(handleY - lastJoystickPosition.y, 2)
                 );                const currentTime = Date.now();
-                const timeSinceLastSend = currentTime - lastSentTime;
-                  // ★修正: より積極的な継続送信
+                const timeSinceLastSend = currentTime - lastSentTime;                // ★修正: 座標計算とデバッグログの改善
                 // 非ゼロ座標の場合は、同じ座標でも短い間隔で継続送信
                 const isNonZeroPosition = Math.abs(handleX) > 3 || Math.abs(handleY) > 3; // 3ピクセル以上の位置
                 
                 let shouldSend = false;
                 if (isNonZeroPosition) {
-                    // 非ゼロ位置では50ms間隔で強制継続送信（同じ座標でも必ず送信）
+                    // 非ゼロ位置では50ms間隔で継続送信（安定性とレスポンスのバランス）
                     shouldSend = timeSinceLastSend > 50;
                 } else {
-                    // ゼロ近辺では変化があった場合のみ送信
-                    shouldSend = timeSinceLastSend > 100 && (movementDistance > 1 || !isJoystickActive);
+                    // ゼロ近辺では即座に送信（迅速な停止のため）
+                    shouldSend = timeSinceLastSend > 30;
                 }
                 
-                console.log(`[JOYSTICK] Position: (${handleX.toFixed(1)}, ${handleY.toFixed(1)}), ` +
-                           `Movement: ${movementDistance.toFixed(1)}, ` +
-                           `TimeSinceSend: ${timeSinceLastSend}ms, ` +
-                           `IsNonZero: ${isNonZeroPosition}, ` +
-                           `ShouldSend: ${shouldSend}`);
+                // ★追加: 座標ずれのデバッグ情報
+                console.log(`[JOYSTICK] Mouse:(${clientX},${clientY}) Center:(${joystickCenterX},${joystickCenterY}) ` +
+                           `Raw:(${rawX},${rawY}) Handle:(${handleX.toFixed(1)},${handleY.toFixed(1)}) ` +
+                           `Distance:${distance.toFixed(1)}/${maxDisplacement} IsNonZero:${isNonZeroPosition} Send:${shouldSend}`);
                 
                 if (shouldSend) {
                     let angleDegrees = (angle * 180 / Math.PI + 360) % 360;
@@ -90,11 +88,9 @@ const char js_joystick[] PROGMEM = R"JS(
                     const normalizedX = handleX / maxDisplacement;
                     const normalizedY = handleY / maxDisplacement;
                     
-                    console.log(`*** JOYSTICK DATA CALCULATION ***`);
-                    console.log(`Raw mouse: (${clientX}, ${clientY})`);
-                    console.log(`Center: (${joystickCenterX}, ${joystickCenterY})`);
-                    console.log(`Raw offset: (${rawX}, ${rawY})`);
-                    console.log(`Handle position: (${handleX.toFixed(2)}, ${handleY.toFixed(2)})`);
+                    // ★重要: 送信データのデバッグ
+                    console.log(`*** JOYSTICK SEND DATA ***`);
+                    console.log(`Visual Handle Position: (${handleX.toFixed(2)}, ${handleY.toFixed(2)})`);
                     console.log(`Normalized: (${normalizedX.toFixed(3)}, ${normalizedY.toFixed(3)})`);
                     console.log(`Angle: ${angleDegrees.toFixed(1)}°, Distance: ${distance.toFixed(1)}/${maxDisplacement}`);
 
@@ -151,9 +147,7 @@ const char js_joystick[] PROGMEM = R"JS(
             } catch (error) {
                 handleComponentError('JoystickDrag', error);
             }
-        }
-
-        function onDragEnd() {
+        }        function onDragEnd() {
             try {
                 if (!isDragging) return;
                 isDragging = false;
@@ -162,9 +156,11 @@ const char js_joystick[] PROGMEM = R"JS(
                 joystickHandle.style.cursor = 'grab';
                 joystickHandle.style.transform = 'translate(0px, 0px)';
                 
-                // Send neutral position when joystick is released
+                // ★修正: 即座に停止信号を送信
+                console.log('[JOYSTICK] ★DRAG END★ Sending immediate stop signal');
                 sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
                 lastJoystickPosition = { x: 0, y: 0 };
+                lastSentTime = Date.now(); // タイムスタンプ更新
                 
                 document.removeEventListener('mousemove', onDrag);
                 document.removeEventListener('mouseup', onDragEnd);

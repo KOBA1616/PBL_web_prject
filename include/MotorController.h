@@ -15,8 +15,8 @@ const uint16_t REVERSE_SIGNAL_OFF_US = 1100;
 const uint16_t REVERSE_SIGNAL_ON_US = 1940;
 const float DEFAULT_MAX_JOYSTICK_DISPLACEMENT = 82.5; // (135 - 52.5)
 const uint16_t PULSE_SMOOTHING_STEP = 3; // Max change in pulse width per update cycle (reduced for smoother motion)
-static const unsigned long COMMAND_TIMEOUT_MS = 2000; // Timeout for command reception (increased to 2 seconds)
-static const unsigned long ZERO_SIGNAL_IGNORE_MS = 300; // Ignore zero signals for this duration during operation
+static const unsigned long COMMAND_TIMEOUT_MS = 3000; // Timeout for command reception (increased to 3 seconds)
+static const unsigned long ZERO_SIGNAL_IGNORE_MS = 100; // Ignore zero signals for this duration during operation (reduced for faster stop)
 
 class MotorController {
 public:
