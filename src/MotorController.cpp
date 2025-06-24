@@ -199,9 +199,7 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
       // ★重要: タイムスタンプ更新（非ゼロコマンドの場合のみ）
     if (!isZeroCommand) {
         lastCommandTime_ = millis();
-    }
-
-    // ★追加: 徐々停止機能（安全性向上）
+    }    // ★修正: 徐々停止機能の改良（確実な停止）
     // ジョイスティックが中央に戻った場合、急激な停止ではなく徐々に減速
     static float gradualStopFactor = 1.0;
     static unsigned long stopStartTime = 0;
@@ -213,8 +211,8 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
             Serial.println("[MOTOR] ★GRADUAL STOP★ Starting deceleration");
         }
         
-        // 300ms かけて徐々に停止（安全な減速）
-        const unsigned long GRADUAL_STOP_DURATION_MS = 300;
+        // 200ms かけて徐々に停止（短縮してより迅速な停止）
+        const unsigned long GRADUAL_STOP_DURATION_MS = 200;
         unsigned long stopElapsed = currentTime - stopStartTime;
         
         if (stopElapsed < GRADUAL_STOP_DURATION_MS) {
@@ -223,14 +221,23 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
             gradualStopFactor = max(0.0f, gradualStopFactor); // 下限0.0
             Serial.printf("[MOTOR] Gradual stop: factor=%.3f, elapsed=%lums\n", gradualStopFactor, stopElapsed);
         } else {
-            // 完全停止
+            // 完全停止：確実にゼロに設定
             gradualStopFactor = 0.0;
             if (stopElapsed < GRADUAL_STOP_DURATION_MS + 100) { // 1回だけログ出力
-                Serial.println("[MOTOR] ★GRADUAL STOP COMPLETE★");
+                Serial.println("[MOTOR] ★GRADUAL STOP COMPLETE★ - Forcing zero output");
             }
+            
+            // ★追加: 完全停止時は目標値も確実にゼロに設定
+            targetLeftPulse_ = esc_pulse_stop_us_;
+            targetRightPulse_ = esc_pulse_stop_us_;
+            targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
+            targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
         }
     } else {
         // 通常動作時は減速ファクターをリセット
+        if (gradualStopFactor != 1.0 || stopStartTime != 0) {
+            Serial.println("[MOTOR] Resetting gradual stop factor - returning to normal operation");
+        }
         gradualStopFactor = 1.0;
         stopStartTime = 0;
     }// Motor control logic:
@@ -460,22 +467,39 @@ void MotorController::update() {
     bool shouldOutputPulse = changed || (currentTime - lastPulseOutput >= PULSE_REFRESH_INTERVAL);
     
     if (shouldOutputPulse) {
-        leftMotor_.writeMicroseconds(currentLeftPulse_);
-        leftMotorReverse_.writeMicroseconds(currentLeftReversePulse_);
-        rightMotor_.writeMicroseconds(currentRightPulse_);
-        rightMotorReverse_.writeMicroseconds(currentRightReversePulse_);
+        // ★修正: 停止状態の確実な送信
+        // ゼロコマンド状態では必ず停止パルスを送信
+        uint16_t outputLeftPulse = currentLeftPulse_;
+        uint16_t outputRightPulse = currentRightPulse_;
+        uint16_t outputLeftReversePulse = currentLeftReversePulse_;
+        uint16_t outputRightReversePulse = currentRightReversePulse_;
+        
+        // ★追加: モーターが非アクティブの場合は強制的に停止パルス
+        if (!isMotorActive_) {
+            outputLeftPulse = esc_pulse_stop_us_;
+            outputRightPulse = esc_pulse_stop_us_;
+            outputLeftReversePulse = REVERSE_SIGNAL_OFF_US;
+            outputRightReversePulse = REVERSE_SIGNAL_OFF_US;
+        }
+        
+        leftMotor_.writeMicroseconds(outputLeftPulse);
+        leftMotorReverse_.writeMicroseconds(outputLeftReversePulse);
+        rightMotor_.writeMicroseconds(outputRightPulse);
+        rightMotorReverse_.writeMicroseconds(outputRightReversePulse);
         
         lastPulseOutput = currentTime;
         
         if (changed) {
-            Serial.printf("[MOTOR] SMOOTHING OUTPUT: L=%dus L_rev=%dus R=%dus R_rev=%dus\n", 
-                          currentLeftPulse_, currentLeftReversePulse_, currentRightPulse_, currentRightReversePulse_);
+            Serial.printf("[MOTOR] SMOOTHING OUTPUT: L=%dus L_rev=%dus R=%dus R_rev=%dus (active=%s)\n", 
+                          outputLeftPulse, outputLeftReversePulse, outputRightPulse, outputRightReversePulse,
+                          isMotorActive_ ? "true" : "false");
         } else {
             // 定期的なパルス再送信をログに記録（2秒間隔で）
             static unsigned long lastRefreshLog = 0;
             if (currentTime - lastRefreshLog >= 2000) {
-                Serial.printf("[MOTOR] ★PULSE REFRESH★ L=%dus L_rev=%dus R=%dus R_rev=%dus\n", 
-                              currentLeftPulse_, currentLeftReversePulse_, currentRightPulse_, currentRightReversePulse_);
+                Serial.printf("[MOTOR] ★PULSE REFRESH★ L=%dus L_rev=%dus R=%dus R_rev=%dus (active=%s)\n", 
+                              outputLeftPulse, outputLeftReversePulse, outputRightPulse, outputRightReversePulse,
+                              isMotorActive_ ? "true" : "false");
                 lastRefreshLog = currentTime;
             }
         }

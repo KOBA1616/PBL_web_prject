@@ -75,16 +75,15 @@ const char js_core[] PROGMEM = R"JS(
                 );
                 
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), timeoutDuration);
-
-                fetch('/control', {
+                const timeoutId = setTimeout(() => controller.abort(), timeoutDuration);                fetch('/control', {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/json',
+                        'Content-Type': 'application/json; charset=utf-8',
+                        'Accept': 'application/json; charset=utf-8'
                     },
                     body: JSON.stringify(body),
                     signal: controller.signal
-                })                .then(response => {
+                }).then(response => {
                     clearTimeout(timeoutId);
                     if (!response.ok) {
                         return response.json().catch(() => response.text()).then(errData => {

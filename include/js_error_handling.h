@@ -19,12 +19,12 @@ const char js_error_handling[] PROGMEM = R"JS(
                 url: window.location.href,
                 timestamp: new Date().toISOString()
             };
-            
-            // Send to server without waiting for response to avoid blocking UI
+              // Send to server without waiting for response to avoid blocking UI
             fetch('/log', {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
+                    'Content-Type': 'application/json; charset=utf-8',
+                    'Accept': 'text/plain; charset=utf-8'
                 },
                 body: JSON.stringify(errorData)
             }).catch(err => {

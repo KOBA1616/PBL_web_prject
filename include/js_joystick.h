@@ -156,19 +156,29 @@ const char js_joystick[] PROGMEM = R"JS(
                 joystickHandle.style.cursor = 'grab';
                 joystickHandle.style.transform = 'translate(0px, 0px)';
                 
-                // ★修正: 複数回の停止信号送信で確実な停止を保証
-                console.log('[JOYSTICK] ★DRAG END★ Sending multiple stop signals for reliable stopping');
+                // ★修正: 強化された停止信号送信で確実な停止を保証
+                console.log('[JOYSTICK] ★DRAG END★ Sending enhanced stop signals for reliable stopping');
                 
                 // 即座に停止信号を送信
                 sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
                 lastJoystickPosition = { x: 0, y: 0 };
                 lastSentTime = Date.now();
                 
-                // ★追加: 50ms後に再度停止信号を送信（確実な停止のため）
+                // ★強化: 複数回の停止信号送信（タイミングをずらして）
                 setTimeout(() => {
-                    console.log('[JOYSTICK] Sending confirmation stop signal');
+                    console.log('[JOYSTICK] Sending 1st confirmation stop signal');
                     sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
-                }, 50);
+                }, 25);
+                
+                setTimeout(() => {
+                    console.log('[JOYSTICK] Sending 2nd confirmation stop signal');
+                    sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
+                }, 75);
+                
+                setTimeout(() => {
+                    console.log('[JOYSTICK] Sending final confirmation stop signal');
+                    sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
+                }, 150);
                 
                 document.removeEventListener('mousemove', onDrag);
                 document.removeEventListener('mouseup', onDragEnd);
@@ -177,7 +187,7 @@ const char js_joystick[] PROGMEM = R"JS(
             } catch (error) {
                 handleComponentError('JoystickDragEnd', error);
             }
-        }        function initializeJoystick() {
+        }function initializeJoystick() {
             try {
                 console.log('Initializing joystick...');
                 
@@ -311,10 +321,26 @@ const char js_joystick[] PROGMEM = R"JS(
                     }
                 }
             }, 500); // 500ms間隔
-            
-            // 2. 低頻度送信（1秒間隔）- ドラッグ終了後も維持
+              // 2. 低頻度送信（1秒間隔）- ドラッグ終了後も維持
             setInterval(() => {
-                if (isJoystickActive && !isDragging) {
+                // ★修正: 停止状態の確実な認識
+                if (!isJoystickActive && !isDragging) {
+                    // ジョイスティックが非アクティブで停止状態の場合、定期的に停止信号を送信
+                    const currentTime = Date.now();
+                    const timeSinceLastSend = currentTime - lastSentTime;
+                    
+                    if (timeSinceLastSend > 2000) { // 2秒間隔で停止信号を送信
+                        console.log('[JOYSTICK] Periodic stop signal - ensuring motor stop');
+                        sendControlCommand('joystick', { 
+                            x: 0, 
+                            y: 0, 
+                            angle: 0, 
+                            max_d: Math.round(maxDisplacement * 10) / 10,
+                            periodic_stop: true // 定期停止信号フラグ
+                        });
+                        lastSentTime = currentTime;
+                    }
+                } else if (isJoystickActive && !isDragging) {
                     const currentTime = Date.now();
                     const timeSinceLastSend = currentTime - lastSentTime;
                     

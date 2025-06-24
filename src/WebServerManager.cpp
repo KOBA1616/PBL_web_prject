@@ -62,9 +62,8 @@ void WebServerManager::handleRoot() {
                      "console.log('Device IP:', deviceIP, 'Is Controller:', isController);"
                      "</script>");
     }
-    
-    server_.send(200, "text/html", html);
-    Serial.printf("[WEB] Served complete HTML (%d bytes) to %s\n", html.length(), clientIP.c_str());
+      server_.send(200, "text/html; charset=utf-8", html);
+    Serial.printf("[WEB] Served complete HTML (%d bytes) to %s with UTF-8 encoding\n", html.length(), clientIP.c_str());
 }
 
 void WebServerManager::handleControl() {
@@ -85,9 +84,7 @@ void WebServerManager::handleControl() {
 
     String body = server_.arg("plain");
     StaticJsonDocument<256> doc;
-    DeserializationError error = deserializeJson(doc, body);
-
-    if (error) {
+    DeserializationError error = deserializeJson(doc, body);    if (error) {
         StaticJsonDocument<128> errorResponseDoc;
         errorResponseDoc["status"] = "Invalid JSON";
         errorResponseDoc["error"] = true;
@@ -95,7 +92,7 @@ void WebServerManager::handleControl() {
         errorResponseDoc["device_busy"] = false;
         String errorResponseString;
         serializeJson(errorResponseDoc, errorResponseString);
-        server_.send(400, "application/json", errorResponseString);
+        server_.send(400, "application/json; charset=utf-8", errorResponseString);
         Serial.printf("[WEB] /control - Invalid JSON received from %s: %s\n", clientIP.c_str(), error.c_str());
         return;
     }
@@ -103,15 +100,13 @@ void WebServerManager::handleControl() {
     const char* action = doc["action"];
     String responseMessage;
     int httpStatusCode = 200;
-    StaticJsonDocument<256> responseDoc;
-
-    if (action == nullptr) {
+    StaticJsonDocument<256> responseDoc;    if (action == nullptr) {
         responseDoc["status"] = "Unknown action";
         responseDoc["error"] = true;
         responseDoc["calibrated"] = motorController_.isCalibrated();
         responseDoc["device_busy"] = false;
         serializeJson(responseDoc, responseMessage);
-        server_.send(400, "application/json", responseMessage);
+        server_.send(400, "application/json; charset=utf-8", responseMessage);
         Serial.printf("[WEB] /control - Unknown action (null) from %s\n", clientIP.c_str());
         return;
     }
@@ -119,8 +114,7 @@ void WebServerManager::handleControl() {
     Serial.printf("[WEB] /control - Action: %s from %s\n", action, clientIP.c_str());
 
     // ★重要: 制御権チェック（ping以外の全アクションに適用）
-    if (strcmp(action, "ping") != 0) {
-        if (!canBecomeController(clientIP)) {
+    if (strcmp(action, "ping") != 0) {        if (!canBecomeController(clientIP)) {
             // 他のデバイスが制御中の場合
             responseDoc["status"] = "現在他デバイスが使用中。操作できません。";
             responseDoc["error"] = true;
@@ -129,7 +123,7 @@ void WebServerManager::handleControl() {
             responseDoc["calibrated"] = motorController_.isCalibrated();
             responseDoc["motors_enabled"] = false;
             serializeJson(responseDoc, responseMessage);
-            server_.send(423, "application/json", responseMessage); // 423 Locked
+            server_.send(423, "application/json; charset=utf-8", responseMessage); // 423 Locked
             Serial.printf("[WEB] Device busy response sent to %s (controller: %s)\n", clientIP.c_str(), currentControllerIP_.c_str());
             return;
         }
@@ -248,9 +242,9 @@ void WebServerManager::handleControl() {
         Serial.printf("[WEB] Unknown action from %s: %s\n", clientIP.c_str(), action);
     }    // 応答を送信
     serializeJson(responseDoc, responseMessage);
-    server_.send(httpStatusCode, "application/json", responseMessage);
+    server_.send(httpStatusCode, "application/json; charset=utf-8", responseMessage);
     
-    Serial.printf("[WEB] Response sent to %s: status=%d\n", clientIP.c_str(), httpStatusCode);
+    Serial.printf("[WEB] Response sent to %s: status=%d with UTF-8 encoding\n", clientIP.c_str(), httpStatusCode);
 }
 
 void WebServerManager::enableDebugMode(bool enable) {
@@ -264,13 +258,13 @@ void WebServerManager::enableDebugMode(bool enable) {
 
 void WebServerManager::handleLogError() {
     if (server_.method() != HTTP_POST) {
-        server_.send(405, "text/plain", "Method Not Allowed");
+        server_.send(405, "text/plain; charset=utf-8", "Method Not Allowed");
         return;
     }
 
     String requestBody = server_.arg("plain");
     if (requestBody.length() == 0) {
-        server_.send(400, "text/plain", "Bad Request: Empty body");
+        server_.send(400, "text/plain; charset=utf-8", "Bad Request: Empty body");
         return;
     }
 
@@ -279,7 +273,7 @@ void WebServerManager::handleLogError() {
     DeserializationError error = deserializeJson(doc, requestBody);
       if (error) {
         Serial.printf("[WEB] Failed to parse error log JSON: %s\n", error.c_str());
-        server_.send(400, "text/plain", "Bad Request: Invalid JSON");
+        server_.send(400, "text/plain; charset=utf-8", "Bad Request: Invalid JSON");
         return;
     }
 
@@ -298,7 +292,7 @@ void WebServerManager::handleLogError() {
     Serial.printf("  User-Agent: %s\n", userAgent.c_str());
     Serial.printf("  Timestamp: %s\n", timestamp.c_str());
 
-    server_.send(200, "text/plain", "Error logged successfully");
+    server_.send(200, "text/plain; charset=utf-8", "Error logged successfully");
 }
 
 // ★追加: 複数デバイス制御のためのメソッド実装
@@ -357,7 +351,7 @@ void WebServerManager::handleDeviceBusy() {
     
     String responseString;
     serializeJson(busyResponse, responseString);
-    server_.send(423, "application/json", responseString); // 423 Locked
+    server_.send(423, "application/json; charset=utf-8", responseString); // 423 Locked
 }
 
 // ★追加: 接続監視とSTOP自動送信のためのメソッド実装
