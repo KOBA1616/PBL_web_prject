@@ -71,8 +71,8 @@ const char js_core[] PROGMEM = R"JS(
             lastSuccessTime: Date.now(),
             retryCount: 0,
             maxRetries: 3,
-            baseTimeout: 3000,
-            maxTimeout: 15000
+            baseTimeout: 5000,  // ★変更: 3000ms -> 5000ms
+            maxTimeout: 20000 // ★変更: 15000ms -> 20000ms
         };
         
         // Command queue for offline scenarios
@@ -465,170 +465,15 @@ const char js_core[] PROGMEM = R"JS(
                 }
             }
         }
-        // === MOVING AVERAGE SYSTEM FOR PULSE SMOOTHING ===
-        let movingAverageSystem = {
-            enabled: true,
-            windowSize: 5, // 5サンプルの移動平均
-            bufferX: [],
-            bufferY: [],
-            lastSmoothCommand: {x: 0, y: 0},
-            interpolationFactor: 0.3, // スムージング係数
-            minChangeThreshold: 2, // 最小変化閾値（ノイズ除去）
-            communicationLossCompensation: true
-        };
         
-        // 移動平均を計算する関数
-        function calculateMovingAverage(buffer, newValue) {
-            buffer.push(newValue);
-            if (buffer.length > movingAverageSystem.windowSize) {
-                buffer.shift(); // 古いデータを削除
-            }
-            
-            // 移動平均を計算
-            let sum = buffer.reduce((acc, val) => acc + val, 0);
-            return sum / buffer.length;
-        }
-        
-        // スムーズなコマンド生成
-        function generateSmoothCommand(rawX, rawY) {
-            if (!movingAverageSystem.enabled) {
-                return {x: rawX, y: rawY};
-            }
-            
-            // 移動平均を適用
-            let avgX = calculateMovingAverage(movingAverageSystem.bufferX, rawX);
-            let avgY = calculateMovingAverage(movingAverageSystem.bufferY, rawY);
-            
-            // 線形補間でさらにスムージング
-            let smoothX = movingAverageSystem.lastSmoothCommand.x + 
-                         (avgX - movingAverageSystem.lastSmoothCommand.x) * movingAverageSystem.interpolationFactor;
-            let smoothY = movingAverageSystem.lastSmoothCommand.y + 
-                         (avgY - movingAverageSystem.lastSmoothCommand.y) * movingAverageSystem.interpolationFactor;
-            
-            // 微小変化のフィルタリング（ノイズ除去）
-            let deltaX = Math.abs(smoothX - movingAverageSystem.lastSmoothCommand.x);
-            let deltaY = Math.abs(smoothY - movingAverageSystem.lastSmoothCommand.y);
-            
-            if (deltaX < movingAverageSystem.minChangeThreshold && 
-                deltaY < movingAverageSystem.minChangeThreshold &&
-                rawX === 0 && rawY === 0) {
-                // 停止コマンドの場合は即座に反映
-                smoothX = 0;
-                smoothY = 0;
-            } else if (deltaX < movingAverageSystem.minChangeThreshold) {
-                smoothX = movingAverageSystem.lastSmoothCommand.x;
-            } else if (deltaY < movingAverageSystem.minChangeThreshold) {
-                smoothY = movingAverageSystem.lastSmoothCommand.y;
-            }
-            
-            // 更新
-            movingAverageSystem.lastSmoothCommand = {x: smoothX, y: smoothY};
-            
-            return {
-                x: Math.round(smoothX * 100) / 100, // 小数点2桁に丸める
-                y: Math.round(smoothY * 100) / 100
-            };
-        }
-        
-        // 通信途絶時の補償機能
-        function getCompensatedCommand() {
-            if (!movingAverageSystem.communicationLossCompensation) {
-                return {x: 0, y: 0};
-            }
-            
-            // バッファが空でない場合、最後の有効なコマンドの減衰版を返す
-            if (movingAverageSystem.bufferX.length > 0 && movingAverageSystem.bufferY.length > 0) {
-                let lastX = movingAverageSystem.lastSmoothCommand.x;
-                let lastY = movingAverageSystem.lastSmoothCommand.y;
-                
-                // 減衰係数を適用（通信途絶時は段階的に停止）
-                let decayFactor = 0.7;
-                return {
-                    x: Math.round(lastX * decayFactor * 100) / 100,
-                    y: Math.round(lastY * decayFactor * 100) / 100
-                };
-            }
-            
-            return {x: 0, y: 0};
-        }
-        
-        // 移動平均システムの初期化
-        function initializeMovingAverage() {
-            movingAverageSystem.bufferX = [];
-            movingAverageSystem.bufferY = [];
-            movingAverageSystem.lastSmoothCommand = {x: 0, y: 0};
-            console.log('Moving average system initialized for pulse smoothing');
-        }
-        
-        // Enhanced joystick command with moving average
-        function sendSmoothJoystickCommand(rawX, rawY) {
-            try {
-                // Apply moving average smoothing
-                let smoothCommand = generateSmoothCommand(rawX, rawY);
-                
-                // Use the existing sendControlCommand with smoothed values
-                let body = { 
-                    action: 'joystick', 
-                    x: smoothCommand.x, 
-                    y: smoothCommand.y,
-                    raw_x: rawX,  // Include raw values for debugging
-                    raw_y: rawY,
-                    smoothed: true
-                };
-                
-                logToSerial('debug', `Smooth joystick: raw(${rawX},${rawY}) -> smooth(${smoothCommand.x},${smoothCommand.y})`);
-                
-                // Ultra-short timeout for joystick commands
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 500); // 500ms for joystick
-                
-                fetch('/control', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                    signal: controller.signal
-                })
-                .then(response => {
-                    clearTimeout(timeoutId);
-                    if (response.ok) {
-                        connectionState.isOnline = true;
-                        connectionState.lastSuccessTime = Date.now();
-                        return response.json();
-                    }
-                    throw new Error(`HTTP ${response.status}`);
-                })
-                .then(data => {
-                    // Success handling for joystick
-                    if (smoothCommand.x === 0 && smoothCommand.y === 0) {
-                        updateStatus('Standby');
-                    } else if (data && data.status) {
-                        updateStatus(data.status);
-                    }
-                })
-                .catch(error => {
-                    clearTimeout(timeoutId);
-                    console.log(`Joystick command failed: ${error.message}`);
-                    
-                    // For communication loss, send compensated command
-                    if (error.name === 'AbortError' || error.message.includes('NetworkError')) {
-                        connectionState.isOnline = false;
-                        
-                        // Use compensated command on next attempt
-                        setTimeout(() => {
-                            let compensated = getCompensatedCommand();
-                            if (compensated.x !== 0 || compensated.y !== 0) {
-                                console.log(`Sending compensated command: (${compensated.x}, ${compensated.y})`);
-                                sendSmoothJoystickCommand(compensated.x, compensated.y);
-                            }
-                        }, 100);
-                    }
-                });
-                
-            } catch (error) {
-                console.error('sendSmoothJoystickCommand error:', error);
-                handleComponentError('SmoothJoystick', error);
-            }        }
-        
+        // ★削除: sendSmoothJoystickCommand と関連する移動平均システムをすべて削除
+        // === MOVING AVERAGE SYSTEM FOR PULSE SMOOTHING === (REMOVED)
+        // function calculateMovingAverage(...) (REMOVED)
+        // function generateSmoothCommand(...) (REMOVED)
+        // function getCompensatedCommand(...) (REMOVED)
+        // function initializeMovingAverage(...) (REMOVED)
+        // function sendSmoothJoystickCommand(...) (REMOVED)
+
         // ★追加: デバイス制御のための関数群
         function disableAllControls() {
             try {

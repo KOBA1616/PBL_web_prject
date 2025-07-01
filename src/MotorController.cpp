@@ -9,6 +9,7 @@ MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin,
       right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin),
       calibrated_(false),
       can_run_motors_(false), // ★ 追加: can_run_motors_ を false で初期化
+      needs_zero_command_reset_(false), // ★追加: 安全再開フラグ
       pulse_signals_started_(false), // ★ 追加: パルス信号開始フラグを false で初期化
       lastCommandTime_(0), // Initialize lastCommandTime_
       lastNonZeroCommandTime_(0), // Initialize lastNonZeroCommandTime_
@@ -97,6 +98,22 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
 
 // Implementation matches header declaration (with default arguments)
 void MotorController::drive(float joystick_x, float joystick_y, float joystick_radius) {
+    bool isZeroCommand = (abs(joystick_x) < 0.1 && abs(joystick_y) < 0.1);
+
+    // ★追加: タイムアウトからの安全な再開シーケンス
+    if (needs_zero_command_reset_) {
+        if (isZeroCommand) {
+            Serial.println("[MOTOR] ★SAFETY RESET★ Zero command received. Motor control is re-enabled.");
+            needs_zero_command_reset_ = false;
+        } else {
+            Serial.println("[MOTOR] ★SAFETY LOCK★ Waiting for zero command to re-enable motors after timeout.");
+            // ゼロコマンドを受け取るまで、いかなるモーター操作も無視する
+            // ただし、タイムアウトカウンターがリセットされないように、lastCommandTime_は更新する
+            lastCommandTime_ = millis();
+            return;
+        }
+    }
+
     if (!isCalibrated()) {
         Serial.println("[MOTOR] Drive command received but ESCs not calibrated. Ignoring.");
         return;
@@ -126,6 +143,8 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     norm_y = constrain(norm_y, -1.0, 1.0);
     norm_x = constrain(norm_x, -1.0, 1.0);
 
+    // ★削除: パフォーマンス向上のため、高頻度で出力されるデバッグ情報をコメントアウト
+    /*
     // デバッグ情報を追加：座標系の確認
     Serial.printf("[MOTOR] Raw input joystick_x=%.2f joystick_y=%.2f norm_x=%.2f norm_y=%.2f\n", 
                   joystick_x, joystick_y, norm_x, norm_y);
@@ -134,9 +153,12 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
                   joystick_x, joystick_y, joystick_radius);
     Serial.printf("[MOTOR] ★NORMALIZATION★ norm_x=%.3f norm_y=%.3f (before motor logic)\n", 
                   norm_x, norm_y);
+    */
 
     // Check if this is a zero command (joystick at center) with improved threshold
-    bool isZeroCommand = (abs(norm_x) < 0.05 && abs(norm_y) < 0.05); // デッドゾーンを少し拡大
+    // bool isZeroCommand = (abs(norm_x) < 0.05 && abs(norm_y) < 0.05); // デッドゾーンを少し拡大
+    // ★修正: isZeroCommandの再定義を削除し、関数の先頭で定義したものを使用する
+    isZeroCommand = (abs(norm_x) < 0.05 && abs(norm_y) < 0.05);
     
     // ★追加: 継続送信デバッグ情報
     static float lastNormX = 0, lastNormY = 0;
@@ -291,9 +313,12 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     left_power *= gradualStopFactor;
     right_power *= gradualStopFactor;
 
+    // ★削除: パフォーマンス向上のため、高頻度で出力されるデバッグ情報をコメントアウト
+    /*
     // デバッグ情報：パワー計算結果
     Serial.printf("[MOTOR] forward_power=%.2f turn_power=%.2f left_power=%.2f right_power=%.2f (gradualFactor=%.3f)\n", 
                   forward_power, turn_power, left_power, right_power, gradualStopFactor);
+    */
     
     // 逆回転制御の判定：forward_powerが負の時のみ逆回転
     bool is_reverse_mode = (forward_power < 0);
@@ -347,11 +372,12 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     
     // デバッグログ：後進時の反転信号確認
     if (left_power < 0 || right_power < 0) {
-        Serial.printf("[MOTOR] REVERSE detected - L_power:%.2f R_power:%.2f L_rev:%dus R_rev:%dus\n", 
-                      left_power, right_power, targetLeftReversePulse_, targetRightReversePulse_);
+        // Serial.printf("[MOTOR] REVERSE detected - L_power:%.2f R_power:%.2f L_rev:%dus R_rev:%dus\n", 
+        //               left_power, right_power, targetLeftReversePulse_, targetRightReversePulse_);
     }
-      Serial.printf("[MOTOR] ★TARGET SET★ L=%dus L_rev=%dus R=%dus R_rev=%dus (will be output by update())\n", 
-                  targetLeftPulse_, targetLeftReversePulse_, targetRightPulse_, targetRightReversePulse_);
+      // ★削除: パフォーマンス向上のため、高頻度で出力されるデバッグ情報をコメントアウト
+      // Serial.printf("[MOTOR] ★TARGET SET★ L=%dus L_rev=%dus R=%dus R_rev=%dus (will be output by update())\n", 
+      //             targetLeftPulse_, targetLeftReversePulse_, targetRightPulse_, targetRightReversePulse_);
 }
 
 void MotorController::stopMotors() {
@@ -378,6 +404,7 @@ void MotorController::stopMotors() {
     lastNonZeroCommandTime_ = 0; // Reset non-zero command time
     isMotorActive_ = false; // Reset motor active flag
     can_run_motors_ = false; // ★ 追加: ストップ時にモーター駆動を禁止
+    needs_zero_command_reset_ = true; // ★追加: 手動停止時も安全リセットを要求
 }
 
 // ★削除: setRawPulse メソッドを完全削除（競合の原因となるため）
@@ -405,8 +432,11 @@ void MotorController::update() {
             targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
             targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
             
-            // ★変更: isMotorActive_ はスムージINGでパルスが停止値になってからfalseにする
-            // これにより、タイムアウト時に急に停止/再開が繰り返されるのを防ぐ
+            // ★変更: タイムアウト時は即座にモーターを非アクティブ化
+            isMotorActive_ = false;
+            
+            // ★追加: 安全な再開のためにリセットフラグを立てる
+            needs_zero_command_reset_ = true;
             
             // タイムアウト後も通信が回復すれば再開できるよう、can_run_motors_は変更しない
             // lastCommandTime_を更新して、連続でタイムアウトメッセージが出ないようにする

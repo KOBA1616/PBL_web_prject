@@ -123,7 +123,20 @@ void setup() {
     IPAddress subnet(255, 255, 255, 0);
     WiFi.softAPConfig(local_IP, gateway, subnet);
 
-    if (WiFi.softAP(AP_SSID, AP_PASSWORD)) {
+    // Wi-Fi AP起動処理をリトライ機能付きで強化
+    int retry_count = 0;
+    const int max_retries = 5; // 最大5回リトライ
+    bool ap_started = WiFi.softAP(AP_SSID, AP_PASSWORD);
+    while (!ap_started && retry_count < max_retries) {
+        retry_count++;
+        if (serial_opened_once) {
+            Serial.printf("[ERROR] AP setup failed! Retrying... (%d/%d)\n", retry_count, max_retries);
+        }
+        delay(1000); // 1秒待機
+        ap_started = WiFi.softAP(AP_SSID, AP_PASSWORD);
+    }
+
+    if (ap_started) {
         if (serial_opened_once) {
             Serial.print("PBL_server at IP: ");
             Serial.println(WiFi.softAPIP());
@@ -139,7 +152,7 @@ void setup() {
         webServerManager.begin(); 
     } else {
         if (serial_opened_once) {
-            Serial.println("[ERROR] AP setup failed!");
+            Serial.println("[FATAL] AP setup failed after multiple retries!");
         }
         // Wi-Fi設定失敗時は連続短点滅でエラー表示
         while (true) {
@@ -155,6 +168,35 @@ void setup() {
 }
 
 void loop() {
+    // ★削除: Wi-Fi接続監視と自動再接続処理を削除
+    // 運用中のAP再起動は、かえってシステムを不安定にするリスクがあるため。
+    // 起動時のリトライで十分な堅牢性を確保済み。
+    /*
+    static unsigned long lastWifiCheck = 0;
+    const unsigned long wifiCheckInterval = 5000; // 5秒ごとにチェック
+
+    if (millis() - lastWifiCheck > wifiCheckInterval) {
+        lastWifiCheck = millis();
+        if (WiFi.softAPgetStationNum() == 0 && WiFi.softAPIP() == IPAddress(0,0,0,0)) {
+            Serial.println("[WIFI] AP seems to be down. Attempting to restart...");
+            
+            // AP再起動処理
+            WiFi.mode(WIFI_AP);
+            IPAddress local_IP(192, 168, 42, 1);
+            IPAddress gateway(192, 168, 42, 1);
+            IPAddress subnet(255, 255, 255, 0);
+            WiFi.softAPConfig(local_IP, gateway, subnet);
+
+            if (WiFi.softAP(AP_SSID, AP_PASSWORD)) {
+                Serial.println("[WIFI] AP restarted successfully.");
+                webServerManager.begin(); // Webサーバーも再起動
+            } else {
+                Serial.println("[WIFI] AP restart failed.");
+            }
+        }
+    }
+    */
+
     webServerManager.handleClient(); // この中で接続監視も実行される
     
     // ★重要: ESCへの確実なパルス供給のため、update()を高頻度で呼び出し

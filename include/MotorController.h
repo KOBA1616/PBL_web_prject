@@ -47,6 +47,7 @@ private:
     unsigned long lastCommandTime_; // Last time a command was received
     unsigned long lastNonZeroCommandTime_; // Last time a non-zero command was received
     bool isMotorActive_; // Flag to track if motors are actively running
+    bool needs_zero_command_reset_; // Flag to require a zero command after timeout for safety
     uint16_t currentLeftPulse_;
     uint16_t currentRightPulse_;
     uint16_t targetLeftPulse_;
