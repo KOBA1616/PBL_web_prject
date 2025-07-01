@@ -133,6 +133,14 @@ const char js_core[] PROGMEM = R"JS(
                         return;
                     }
                     
+                    // ★追加: Stop状態の処理
+                    if (data.stop_state) {
+                        updateStatus(data.status || 'Motors stopped. Press START to re-enable.');
+                        updateUICalibrationStatus(false); // UIを停止状態に設定
+                        console.log('Stop state detected - UI disabled until START pressed');
+                        return;
+                    }
+                    
                     // 制御権を取得した場合、コントロールを有効化
                     if (data.controller_ip || data.is_controller) {
                         enableAllControls();
@@ -156,8 +164,34 @@ const char js_core[] PROGMEM = R"JS(
                         updateStatus(command + ' command sent, no specific status.');
                     }
                     
-                    // Update UI based on calibration status
-                    if (data && typeof data.calibrated !== 'undefined') {
+                    // Update UI based on calibration status and motor enable status
+                    if (data && (typeof data.calibrated !== 'undefined' || typeof data.motors_enabled !== 'undefined' || typeof data.stop_state !== 'undefined')) {
+                        const isCalibrated = data.calibrated || false;
+                        const motorsEnabled = data.motors_enabled || false;
+                        const stopState = data.stop_state || false; // ★追加: Stop状態フラグ
+                        
+                        // ★修正: Stop状態を考慮したUI更新
+                        if (stopState) {
+                            // Stop状態：ジョイスティック無効化、Startボタン有効化
+                            console.log('UI: Stop state detected - disabling joystick, enabling START button');
+                            updateUICalibrationStatus(false); // ジョイスティック無効化
+                            if (startButton) startButton.disabled = false; // Startボタン強制有効化
+                            if (stopButton) stopButton.disabled = true;   // Stopボタン無効化
+                        } else if (motorsEnabled && isCalibrated) {
+                            // 通常動作状態：すべて有効
+                            console.log('UI: Normal operation state - enabling all controls');
+                            updateUICalibrationStatus(true);
+                        } else if (isCalibrated) {
+                            // キャリブレーション済みだがモーター無効状態
+                            console.log('UI: Calibrated but motors disabled');
+                            updateUICalibrationStatus(false);
+                        } else {
+                            // 未キャリブレーション状態
+                            console.log('UI: Not calibrated state');
+                            updateUICalibrationStatus(false);
+                        }
+                    } else if (data && typeof data.calibrated !== 'undefined') {
+                        // 従来の処理（互換性のため残す）
                         updateUICalibrationStatus(data.calibrated);
                     }
                 }).catch((error) => {

@@ -166,10 +166,22 @@ void WebServerManager::handleControl() {
                     Serial.printf("[WEB] Invalid joystick_radius value from %s, using default: %.2f\n", clientIP.c_str(), joystick_radius);
                 }
                   Serial.printf("[WEB] ★UNIFIED PATH★ Received joystick command from %s: x=%.2f, y=%.2f, radius=%.2f\n", clientIP.c_str(), joystick_x, joystick_y, joystick_radius);
+                
+                // ★重要: drive()を呼び出す前の状態確認
+                bool motorEnabledBefore = motorController_.canRunMotors();
+                
                 motorController_.drive(joystick_x, joystick_y, joystick_radius);
+                
+                // ★重要: drive()呼び出し後の状態確認（自動有効化されたか確認）
+                bool motorEnabledAfter = motorController_.canRunMotors();
+                
+                if (!motorEnabledBefore && motorEnabledAfter) {
+                    Serial.printf("[WEB] ★AUTO-ENABLE DETECTED★ Motors auto-enabled by drive() from %s\n", clientIP.c_str());
+                }
+                
                 responseDoc["status"] = "Joystick input received (UNIFIED PATH).";
-                responseDoc["calibrated"] = true;
-                responseDoc["motors_enabled"] = true;
+                responseDoc["calibrated"] = motorController_.isCalibrated();
+                responseDoc["motors_enabled"] = motorController_.canRunMotors(); // 実際の状態を反映
                 responseDoc["device_busy"] = false;
                 responseDoc["controller_ip"] = clientIP;
                 
@@ -193,8 +205,16 @@ void WebServerManager::handleControl() {
             }
         }
     } else if (strcmp(action, "start") == 0) {
+        // ★修正: Start時の制御権管理を簡素化と確実な状態復帰
+        // 制御権を確実に取得または維持
+        currentControllerIP_ = clientIP;
+        isControllerActive_ = true;
+        lastActivityTime_ = millis();
+        Serial.printf("[WEB] ★START★ Control acquired/maintained by %s for start operation\n", clientIP.c_str());
+        
         if (!motorController_.isCalibrated()) {
-            Serial.printf("[WEB] Received start command from %s, initiating pulse signals and ESC calibration.\n", clientIP.c_str());
+            // 未キャリブレーション状態：フルキャリブレーション実行
+            Serial.printf("[WEB] ★START★ Received start command from %s, initiating pulse signals and ESC calibration.\n", clientIP.c_str());
             motorController_.startPulseSignals();
             motorController_.calibrateESCs();
             motorController_.setCanRunMotors(true);
@@ -203,26 +223,46 @@ void WebServerManager::handleControl() {
             responseDoc["motors_enabled"] = true;
             responseDoc["device_busy"] = false;
             responseDoc["controller_ip"] = clientIP;
-            Serial.printf("[WEB] ESCs calibrated. Motors enabled for %s.\n", clientIP.c_str());
+            responseDoc["stop_state"] = false; // ★追加: Stop状態フラグをクリア
+            Serial.printf("[WEB] ★START★ ESCs calibrated. Motors enabled for %s.\n", clientIP.c_str());
         } else {
-            motorController_.startPulseSignals();
-            motorController_.setCanRunMotors(true);
-            responseDoc["status"] = "ESCs already calibrated. Motors re-enabled.";
+            // キャリブレーション済み状態：モーター再有効化のみ
+            Serial.printf("[WEB] ★START★ Received start command from %s, re-enabling motors (ESCs already calibrated).\n", clientIP.c_str());
+            motorController_.startPulseSignals(); // パルス信号が停止していた場合に備えて
+            motorController_.setCanRunMotors(true); // 確実にモーター駆動を有効化
+            
+            // ★追加: 状態の確認とデバッグ出力
+            Serial.printf("[WEB] ★START★ After setCanRunMotors: calibrated=%s, can_run=%s\n", 
+                         motorController_.isCalibrated() ? "true" : "false",
+                         motorController_.canRunMotors() ? "true" : "false");
+            
+            responseDoc["status"] = "Motors re-enabled. Ready for operation."; // ★修正: より明確なメッセージ
             responseDoc["calibrated"] = true;
-            responseDoc["motors_enabled"] = true;
+            responseDoc["motors_enabled"] = true; // ★修正: Start後は確実にtrueに設定
             responseDoc["device_busy"] = false;
             responseDoc["controller_ip"] = clientIP;
-            Serial.printf("[WEB] Received start command from %s, but ESCs already calibrated. Motors re-enabled.\n", clientIP.c_str());
+            responseDoc["stop_state"] = false; // ★追加: Stop状態フラグをクリア
+            Serial.printf("[WEB] ★START★ Motors successfully re-enabled for %s.\n", clientIP.c_str());
         }
     } else if (strcmp(action, "stop") == 0) {
-        Serial.printf("[WEB] Received stop command from %s.\n", clientIP.c_str());
+        Serial.printf("[WEB] ★STOP★ Received stop command from %s.\n", clientIP.c_str());
         motorController_.stopMotors();
-        releaseController(); // ★追加: 停止時に制御権を解放
-        responseDoc["status"] = "Motors stopped. Press Start to re-enable.";
+        // ★修正: 停止時は制御権を解放しない（同一デバイスが再開できるよう維持）
+        // releaseController(); // コメントアウト
+        
+        // ★追加: 停止後の状態確認
+        Serial.printf("[WEB] ★STOP★ After stopMotors: calibrated=%s, can_run=%s\n", 
+                     motorController_.isCalibrated() ? "true" : "false",
+                     motorController_.canRunMotors() ? "true" : "false");
+        
+        // ★追加: Stop状態の確実な通知
+        responseDoc["status"] = "Motors stopped. Press START to re-enable.";
         responseDoc["calibrated"] = motorController_.isCalibrated();
-        responseDoc["motors_enabled"] = false;
+        responseDoc["motors_enabled"] = false; // ★修正: Stop後は確実にfalseに設定
         responseDoc["device_busy"] = false;
-        Serial.printf("[WEB] Motors stopped by command from %s. UI disabled until restart.\n", clientIP.c_str());    } else if (strcmp(action, "ping") == 0) {
+        responseDoc["controller_ip"] = clientIP; // ★追加: 制御権を維持
+        responseDoc["stop_state"] = true; // ★追加: 明確なStop状態フラグ
+        Serial.printf("[WEB] ★STOP★ Motors stopped by command from %s. START required for restart.\n", clientIP.c_str());    } else if (strcmp(action, "ping") == 0) {
         // ★修正: Pingレスポンス - ステータス表示を上書きしないよう改善
         // Simple ping response for connection testing
         responseDoc["status"] = "ping_ok"; // ★変更: 汎用ステータスではなく特殊なping応答

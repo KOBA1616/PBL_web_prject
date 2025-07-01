@@ -231,42 +231,14 @@
             });
         }
 
-        // New command sending function
-        function sendDirectCommand(command) {
-            const statusDisplay = document.getElementById('status_display');
-            statusDisplay.textContent = 'Sending command...';
-            
-            let body = { command: command };
+        // ★削除: sendDirectCommand関数も削除（WebContentManager.cppのsendControlCommand()を使用）
+        // function sendDirectCommand(command) { ... } - REMOVED
 
-            fetch('/control', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(body)
-            })
-            .then(response => {
-                if (!response.ok) {
-                    return response.json().catch(() => response.text()).then(errData => {
-                        throw new Error(`HTTP error ${response.status}: ${typeof errData === 'string' ? errData : (errData.status || JSON.stringify(errData))}`);
-                    });
-                }
-                return response.json();
-            })
-            .then(data => {
-                console.log('Command Success:', data);
-                if (data.status) {
-                    statusDisplay.textContent = data.status;
-                }
-            })
-            .catch((error) => {
-                console.error('Command Error:', error);
-                statusDisplay.textContent = `Error: ${error.message}`;
-            });
-        }
+        // ★削除: イベントリスナーの重複を防ぐため、WebContentManager.cppで管理
+        // startButton.addEventListener('click', () => sendDirectCommand('start'));
+        // stopButton.addEventListener('click', () => sendDirectCommand('stop'));
 
-        startButton.addEventListener('click', () => sendDirectCommand('start'));
-        stopButton.addEventListener('click', () => sendDirectCommand('stop'));        function calculateJoystickValues(event) {
+        function calculateJoystickValues(event) {
             let x, y;
             if (event.type.startsWith('touch')) {
                 x = event.touches[0].clientX - joystickCenterX;

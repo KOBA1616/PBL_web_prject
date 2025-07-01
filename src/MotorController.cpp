@@ -58,6 +58,13 @@ void MotorController::startPulseSignals() {
         
         pulse_signals_started_ = true;
         Serial.println("[MOTOR] Pulse signals started. ESCs set to standby (1100μs), reverse signals OFF.");
+    } else {
+        // ★追加: 既に開始されている場合も状態をリセット（Stop→Start時の確実な復帰）
+        leftMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
+        leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
+        rightMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
+        rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
+        Serial.println("[MOTOR] Pulse signals re-initialized. ESCs reset to standby for restart.");
     }
 }
 
@@ -100,11 +107,12 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
 void MotorController::drive(float joystick_x, float joystick_y, float joystick_radius) {
     bool isZeroCommand = (abs(joystick_x) < 0.1 && abs(joystick_y) < 0.1);
 
-    // ★追加: タイムアウトからの安全な再開シーケンス
+    // ★改良: タイムアウトからの安全な再開シーケンス
     if (needs_zero_command_reset_) {
         if (isZeroCommand) {
             Serial.println("[MOTOR] ★SAFETY RESET★ Zero command received. Motor control is re-enabled.");
             needs_zero_command_reset_ = false;
+            can_run_motors_ = true; // ★追加: 安全リセット完了時にモーター駆動を再有効化
         } else {
             Serial.println("[MOTOR] ★SAFETY LOCK★ Waiting for zero command to re-enable motors after timeout.");
             // ゼロコマンドを受け取るまで、いかなるモーター操作も無視する
@@ -122,7 +130,9 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     // ★修正: can_run_motors_チェックを改良
     // 同じ座標での継続送信時に停止する問題を解決
     if (!can_run_motors_) {
-        Serial.println("[MOTOR] Drive command received but motors disabled. Ignoring.");
+        Serial.printf("[MOTOR] Drive command received but motors disabled. calibrated=%s needs_reset=%s\n", 
+                      isCalibrated() ? "true" : "false", 
+                      needs_zero_command_reset_ ? "true" : "false");
         return;
     }
 
@@ -188,13 +198,24 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         // 非ゼロコマンド（ジョイスティック操作中）
         lastNonZeroCommandTime_ = currentTime;
         isMotorActive_ = true;
-        can_run_motors_ = true; // 自動復帰
+        
+        // ★修正: Stop後の自動復帰を無効化して、明確な動作フローを保証
+        // Stopボタン後はStartボタンでのみ復帰可能にする
+        if (!can_run_motors_) {
+            Serial.println("[MOTOR] ★STOP STATE★ Joystick input ignored. Press START button to re-enable motors.");
+            Serial.printf("[MOTOR] ★STOP STATE★ Ignored command: x=%.3f, y=%.3f -> norm_x=%.3f, norm_y=%.3f\n", 
+                         joystick_x, joystick_y, norm_x, norm_y);
+            return; // ★追加: Stopステート時はジョイスティック入力を完全に無視
+        }
+        
         lastCommandTime_ = currentTime;
         
-        // デバッグ情報（5秒間隔）
+        // デバッグ情報（2秒間隔に短縮）
         static unsigned long lastDebugTime = 0;
-        if (currentTime - lastDebugTime > 5000) {
-            Serial.printf("[MOTOR] ★ACTIVE★ norm_x=%.3f norm_y=%.3f\n", norm_x, norm_y);
+        if (currentTime - lastDebugTime > 2000) {
+            Serial.printf("[MOTOR] ★ACTIVE★ norm_x=%.3f norm_y=%.3f can_run=%s calibrated=%s\n", 
+                          norm_x, norm_y, can_run_motors_ ? "true" : "false",
+                          calibrated_ ? "true" : "false");
             lastDebugTime = currentTime;
         }
     } else {
@@ -202,19 +223,19 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         lastCommandTime_ = currentTime; // タイムアウト防止
         
         if (isMotorActive_) {
-            // ★修正: 微小な通信途絶に対する保護を短縮
-            const unsigned long GLITCH_PROTECTION_MS = 50; // 50msに短縮（より迅速な停止）
+            // ★修正: グリッチ保護時間を大幅短縮して即座に停止
+            const unsigned long GLITCH_PROTECTION_MS = 10; // 50ms→10msに大幅短縮（ほぼ即座の停止）
             
             if (currentTime - lastNonZeroCommandTime_ < GLITCH_PROTECTION_MS) {
-                // 微小な通信途絶の保護（50ms未満は無視）
+                // 微小な通信途絶の保護（10ms未満は無視）
                 Serial.printf("[MOTOR] Glitch protection: %.0fms remaining\n", 
                              (float)(GLITCH_PROTECTION_MS - (currentTime - lastNonZeroCommandTime_)));
                 return; // 処理を継続（停止しない）
             } else {
-                // ★重要: 安全な徐々停止を開始
-                Serial.println("[MOTOR] ★GRADUAL STOP INITIATED★ Zero command confirmed");
+                // ★重要: ほぼ即座に停止モードに移行
+                Serial.println("[MOTOR] ★IMMEDIATE STOP INITIATED★ Zero command confirmed - fast response");
                 isMotorActive_ = false;
-                // 注意: ここでreturnしない（徐々停止処理を実行するため）
+                // 注意: ここでreturnしない（停止処理を実行するため）
             }
         }
     }
@@ -230,23 +251,23 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         // 徐々停止モードの開始/継続
         if (stopStartTime == 0) {
             stopStartTime = currentTime;
-            Serial.println("[MOTOR] ★GRADUAL STOP★ Starting deceleration");
+            Serial.println("[MOTOR] ★RAPID STOP★ Starting ultra-fast deceleration");
         }
         
-        // 200ms かけて徐々に停止（短縮してより迅速な停止）
-        const unsigned long GRADUAL_STOP_DURATION_MS = 200;
+        // 50ms かけて迅速に停止（200ms→50msに大幅短縮）
+        const unsigned long GRADUAL_STOP_DURATION_MS = 50;
         unsigned long stopElapsed = currentTime - stopStartTime;
         
         if (stopElapsed < GRADUAL_STOP_DURATION_MS) {
-            // 徐々に減速（1.0 → 0.0）
+            // 迅速に減速（1.0 → 0.0）
             gradualStopFactor = 1.0 - ((float)stopElapsed / (float)GRADUAL_STOP_DURATION_MS);
             gradualStopFactor = max(0.0f, gradualStopFactor); // 下限0.0
-            Serial.printf("[MOTOR] Gradual stop: factor=%.3f, elapsed=%lums\n", gradualStopFactor, stopElapsed);
+            Serial.printf("[MOTOR] Rapid stop: factor=%.3f, elapsed=%lums\n", gradualStopFactor, stopElapsed);
         } else {
             // 完全停止：確実にゼロに設定
             gradualStopFactor = 0.0;
-            if (stopElapsed < GRADUAL_STOP_DURATION_MS + 100) { // 1回だけログ出力
-                Serial.println("[MOTOR] ★GRADUAL STOP COMPLETE★ - Forcing zero output");
+            if (stopElapsed < GRADUAL_STOP_DURATION_MS + 50) { // 1回だけログ出力
+                Serial.println("[MOTOR] ★RAPID STOP COMPLETE★ - Forcing zero output in 50ms");
             }
             
             // ★追加: 完全停止時は目標値も確実にゼロに設定
@@ -258,7 +279,7 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     } else {
         // 通常動作時は減速ファクターをリセット
         if (gradualStopFactor != 1.0 || stopStartTime != 0) {
-            Serial.println("[MOTOR] Resetting gradual stop factor - returning to normal operation");
+            Serial.println("[MOTOR] Resetting rapid stop factor - returning to normal operation");
         }
         gradualStopFactor = 1.0;
         stopStartTime = 0;
@@ -392,19 +413,33 @@ void MotorController::stopMotors() {
     targetRightPulse_ = esc_pulse_stop_us_;
     targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;  // 反転信号をOFF(1100μs)に設定
     targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US; // 反転信号をOFF(1100μs)に設定
+    
     // For immediate stop, also force current pulse and write
-    currentLeftPulse_ = esc_pulse_stop_us_;    currentRightPulse_ = esc_pulse_stop_us_;
+    currentLeftPulse_ = esc_pulse_stop_us_;
+    currentRightPulse_ = esc_pulse_stop_us_;
     currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
     currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
     leftMotor_.writeMicroseconds(esc_pulse_stop_us_);
     leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
     rightMotor_.writeMicroseconds(esc_pulse_stop_us_);
     rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
+    
     lastCommandTime_ = millis(); // Update last command time as this is a command
     lastNonZeroCommandTime_ = 0; // Reset non-zero command time
     isMotorActive_ = false; // Reset motor active flag
-    can_run_motors_ = false; // ★ 追加: ストップ時にモーター駆動を禁止
-    needs_zero_command_reset_ = true; // ★追加: 手動停止時も安全リセットを要求
+    
+    // ★修正: Stopボタン時の状態管理を改善
+    // キャリブレーション状態は保持し、モーター動作のみ一時停止
+    // can_run_motors_ は false にするが、needs_zero_command_reset_ は設定しない
+    can_run_motors_ = false; // モーター駆動を一時停止
+    // needs_zero_command_reset_ = true; // ★削除: 手動停止時は安全リセットを要求しない
+    
+    Serial.printf("[MOTOR] ★STOP COMPLETE★ calibrated=%s, can_run=%s, needs_reset=%s, pulse_started=%s\n",
+                 calibrated_ ? "true" : "false",
+                 can_run_motors_ ? "true" : "false", 
+                 needs_zero_command_reset_ ? "true" : "false",
+                 pulse_signals_started_ ? "true" : "false");
+    Serial.println("[MOTOR] Motors stopped. Calibration state preserved. Press Start to re-enable.");
 }
 
 // ★削除: setRawPulse メソッドを完全削除（競合の原因となるため）
@@ -435,11 +470,15 @@ void MotorController::update() {
             // ★変更: タイムアウト時は即座にモーターを非アクティブ化
             isMotorActive_ = false;
             
-            // ★追加: 安全な再開のためにリセットフラグを立てる
+            // ★修正: タイムアウトによる安全リセットの条件を緩和
+            // 通信タイムアウトの場合のみ安全リセットを要求
+            // Stopボタンでの手動停止とは区別する
             needs_zero_command_reset_ = true;
+            can_run_motors_ = false; // ★追加: タイムアウト時はモーター駆動も無効化
             
-            // タイムアウト後も通信が回復すれば再開できるよう、can_run_motors_は変更しない
-            // lastCommandTime_を更新して、連続でタイムアウトメッセージが出ないようにする
+            Serial.println("[MOTOR] ★TIMEOUT SAFETY★ - Zero command required for restart");
+            
+            // タイムアウト後も通信が回復すれば再開できるよう、lastCommandTime_を更新
             lastCommandTime_ = currentTime;
         }
     }
@@ -552,13 +591,28 @@ bool MotorController::canRunMotors() {
 
 // ★ 追加: setCanRunMotors メソッドの実装
 void MotorController::setCanRunMotors(bool can_run) {
+    Serial.printf("[MOTOR] ★setCanRunMotors★ Changing from %s to %s\n", 
+                  can_run_motors_ ? "true" : "false", 
+                  can_run ? "true" : "false");
+    
     can_run_motors_ = can_run;
     if (can_run) {
-        Serial.println("[MOTOR] Motor run explicitly enabled.");
-    } else {        Serial.println("[MOTOR] Motor run explicitly disabled.");
-        // モーター駆動が無効化された場合、安全のためにモーターを停止させる
-        // stopMotors(); // ここで stopMotors を呼ぶと、意図しない二重呼び出しやロジックの複雑化を招く可能性あり。
-        // WebServerManager側で Start/Stop の状態管理と合わせて呼び出す方が明確かもしれない。
-        // 今回はフラグ設定のみに留める。
+        Serial.println("[MOTOR] ★ENABLE★ Motor run explicitly enabled.");
+        // ★追加: モーター駆動有効化時に安全リセットフラグもクリア
+        needs_zero_command_reset_ = false;
+        // ★追加: Stop状態からの確実な復帰
+        isMotorActive_ = false; // 次のジョイスティック操作で確実に動作開始
+        lastNonZeroCommandTime_ = 0; // タイマーリセット
+        Serial.println("[MOTOR] ★ENABLE★ Safety reset flag cleared, motor state reset for fresh start.");
+        
+        // ★追加: 状態確認
+        Serial.printf("[MOTOR] ★ENABLE★ Final state: calibrated=%s, can_run=%s, needs_reset=%s\n",
+                     calibrated_ ? "true" : "false",
+                     can_run_motors_ ? "true" : "false", 
+                     needs_zero_command_reset_ ? "true" : "false");
+    } else {
+        Serial.println("[MOTOR] ★DISABLE★ Motor run explicitly disabled.");
+        // モーター駆動が無効化された場合の追加処理は不要
+        // stopMotors()での状態管理で十分
     }
 }
