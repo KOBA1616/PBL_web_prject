@@ -10,6 +10,12 @@ const char js_joystick[] PROGMEM = R"JS(
         let joystickCenterX, joystickCenterY;
         let maxDisplacement = 0;
         let lastSentTime = 0;
+
+        // ★追加: コマンド送信制御（スロットリング＆短時間操作フィルタ）
+        const COMMAND_THROTTLE_INTERVAL = 100; // コマンド送信を100msに1回に制限
+        const MIN_DRAG_DURATION = 200;         // 200ms未満の操作は、最後の停止コマンドのみ送信
+        let dragStartTime = 0;
+
         const sendInterval = 500; // 500ms間隔に変更（低頻度送信）
         const minSendInterval = 30;
         const maxSendInterval = 500; // 最大値も500msに調整
@@ -58,6 +64,14 @@ const char js_joystick[] PROGMEM = R"JS(
                 // 視覚的位置更新
                 joystickHandle.style.transform = `translate(${handleX}px, ${handleY}px)`;
 
+                // ★追加: 短時間操作のフィルタリング
+                const operationDuration = Date.now() - dragStartTime;
+                if (isDragging && operationDuration < MIN_DRAG_DURATION) {
+                    // 短すぎる操作中は、見た目のハンドルは動かすがコマンドは送信しない
+                    // これにより、意図しない「チョン突き」操作を無視する
+                    return;
+                }
+
                 // 前回位置からの移動距離計算
                 const movementDistance = Math.sqrt(
                     Math.pow(handleX - lastJoystickPosition.x, 2) + 
@@ -67,16 +81,11 @@ const char js_joystick[] PROGMEM = R"JS(
                 // 非ゼロ座標の場合は、同じ座標でも短い間隔で継続送信
                 const isNonZeroPosition = Math.abs(handleX) > 3 || Math.abs(handleY) > 3; // 3ピクセル以上の位置
                 
-                let shouldSend = false;
-                if (isNonZeroPosition) {
-                    // 非ゼロ位置では50ms間隔で継続送信（安定性とレスポンスのバランス）
-                    shouldSend = timeSinceLastSend > 50;
-                } else {
-                    // ゼロ近辺では即座に送信（迅速な停止のため）
-                    shouldSend = timeSinceLastSend > 30;
-                }
+                // ★修正: コマンド送信頻度をスロットリング
+                const shouldSend = timeSinceLastSend > COMMAND_THROTTLE_INTERVAL;
+                
                   // ★修正: デバッグログを最小限に抑制（ちらつき軽減）
-                // console.log(`[JOYSTICK] Mouse:(${clientX},${clientY}) Center:(${joystickCenterX},${joystickCenterY}) ` +
+                // console.log(`[JOYSTICK] Mouse:(${clientX},${clientY}) Center:(${joystickCenterX},${clientY}) ` +
                 //            `Raw:(${rawX},${rawY}) Handle:(${handleX.toFixed(1)},${handleY.toFixed(1)}) ` +
                 //            `Distance:${distance.toFixed(1)}/${maxDisplacement} IsNonZero:${isNonZeroPosition} Send:${shouldSend}`);
                 
@@ -120,6 +129,7 @@ const char js_joystick[] PROGMEM = R"JS(
                 // console.log('onDragStart called, event type:', event.type); // ★修正: ログ抑制
                 isDragging = true;
                 isJoystickActive = true;
+                dragStartTime = Date.now(); // ★追加: 操作開始時間を記録
                 joystickHandle.style.cursor = 'grabbing';
                 
                 event.stopPropagation();
@@ -153,29 +163,13 @@ const char js_joystick[] PROGMEM = R"JS(
                 joystickHandle.style.cursor = 'grab';
                 joystickHandle.style.transform = 'translate(0px, 0px)';
                 
-                // ★修正: 強化された停止信号送信で確実な停止を保証
-                console.log('[JOYSTICK] ★DRAG END★ Sending enhanced stop signals for reliable stopping');
+                // ★修正: 停止信号を1回だけ、確実に送信する
+                console.log('[JOYSTICK] ★DRAG END★ Sending a reliable stop signal.');
                 
                 // 即座に停止信号を送信
                 sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
                 lastJoystickPosition = { x: 0, y: 0 };
                 lastSentTime = Date.now();
-                
-                // ★強化: 複数回の停止信号送信（タイミングをずらして）
-                setTimeout(() => {
-                    console.log('[JOYSTICK] Sending 1st confirmation stop signal');
-                    sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
-                }, 25);
-                
-                setTimeout(() => {
-                    console.log('[JOYSTICK] Sending 2nd confirmation stop signal');
-                    sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
-                }, 75);
-                
-                setTimeout(() => {
-                    console.log('[JOYSTICK] Sending final confirmation stop signal');
-                    sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
-                }, 150);
                 
                 document.removeEventListener('mousemove', onDrag);
                 document.removeEventListener('mouseup', onDragEnd);
