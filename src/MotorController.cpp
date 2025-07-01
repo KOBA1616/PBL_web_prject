@@ -395,18 +395,22 @@ void MotorController::update() {
     
     // 3秒間完全に反応がない場合のみタイムアウト
     if (timeSinceLastCommand > COMMAND_TIMEOUT_MS) {
-        // モーターが動作状態で、パルス信号が停止状態でない場合は停止処理
-        if (targetLeftPulse_ != esc_pulse_stop_us_ || targetRightPulse_ != esc_pulse_stop_us_ || 
-            targetLeftReversePulse_ != REVERSE_SIGNAL_OFF_US || targetRightReversePulse_ != REVERSE_SIGNAL_OFF_US) {
-              Serial.printf("[MOTOR] Communication timeout after %.2f seconds - stopping motors for safety.\n", 
-                         (float)timeSinceLastCommand / 1000.0);
+        // isMotorActive_ フラグが true の場合のみタイムアウト処理を実行
+        if (isMotorActive_) {
+            Serial.printf("[MOTOR] ★TIMEOUT★ Communication lost for %.2f seconds. Stopping motors for safety.\n", (float)timeSinceLastCommand / 1000.0);
             
+            // ターゲットを安全な停止値に設定
             targetLeftPulse_ = esc_pulse_stop_us_;
             targetRightPulse_ = esc_pulse_stop_us_;
             targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
             targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
-            isMotorActive_ = false;
-            // can_run_motors_は維持（復帰可能）
+            
+            // ★変更: isMotorActive_ はスムージINGでパルスが停止値になってからfalseにする
+            // これにより、タイムアウト時に急に停止/再開が繰り返されるのを防ぐ
+            
+            // タイムアウト後も通信が回復すれば再開できるよう、can_run_motors_は変更しない
+            // lastCommandTime_を更新して、連続でタイムアウトメッセージが出ないようにする
+            lastCommandTime_ = currentTime;
         }
     }
 
@@ -463,7 +467,7 @@ void MotorController::update() {
     // 変更がない場合でも、定期的にパルス信号を再送信してESCの自動停止を防ぐ
     static unsigned long lastPulseOutput = 0;
     const unsigned long PULSE_REFRESH_INTERVAL = 20; // ★20ms間隔に短縮（より頻繁な送信）
-    
+//    
     bool shouldOutputPulse = changed || (currentTime - lastPulseOutput >= PULSE_REFRESH_INTERVAL);
     
     if (shouldOutputPulse) {
