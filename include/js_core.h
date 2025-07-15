@@ -12,6 +12,11 @@ const char js_core[] PROGMEM = R"JS(
         const stopButton = document.getElementById('stop');
         const statusDisplay = document.getElementById('status_display');
 
+        // ★追加: システム状態管理変数（早期初期化）
+        let isSystemReady = false;
+        let isJoystickEnabled = false;
+        let seenObjects = new Set(); // 循環参照検出用
+
         // ★追加: ステータス表示制御変数（ちらつき軽減）
         let lastStatusUpdate = 0;
         let lastStatusMessage = '';
@@ -56,7 +61,7 @@ const char js_core[] PROGMEM = R"JS(
                 
                 // ★修正: デバッグログも制限（ちらつき時のログ量軽減）
                 if (message !== 'Standby') { // Standbyメッセージはログ出力しない
-                    logToSerial('debug', `Status updated: ${message}`);
+                    logDebugData('debug', `Status updated: ${message}`);
                 }
                 
                 // ステータス更新情報を保存
@@ -80,7 +85,13 @@ const char js_core[] PROGMEM = R"JS(
         
         function sendControlCommand(command, data = {}, retryAttempt = 0) {
             try {
-                logToSerial('debug', `Sending command: ${command} (attempt ${retryAttempt + 1})`, null, 0, 0);
+                // ★追加: ジョイスティックコマンドの制御
+                if (command === 'joystick' && !isJoystickEnabled) {
+                    console.log('Joystick command blocked - system not ready');
+                    return; // ジョイスティックが無効な場合はコマンドを送信しない
+                }
+                
+                logDebugData('debug', `Sending command: ${command} (attempt ${retryAttempt + 1})`, null, 0, 0);
                 
                 if (command !== 'joystick') {
                     updateStatus('Sending ' + command + ' command...');
@@ -259,6 +270,12 @@ const char js_core[] PROGMEM = R"JS(
         
         // Command queue management functions
         function queueCommand(command, data) {
+            // ★修正: ジョイスティックコマンドはキューに追加しない
+            if (command === 'joystick') {
+                console.log('Joystick command not queued - real-time control only');
+                return;
+            }
+            
             commandQueue.push({command, data, timestamp: Date.now()});
             console.log(`Command ${command} queued. Queue length: ${commandQueue.length}`);
             
@@ -318,6 +335,10 @@ const char js_core[] PROGMEM = R"JS(
             try {
                 console.log(`Updating UI calibration status: ${calibrated}`);
                 
+                // ★追加: ジョイスティック有効状態を更新
+                isJoystickEnabled = calibrated;
+                isSystemReady = calibrated;
+                
                 if (calibrated) {
                     // キャリブレーション完了状態
                     if (joystickBase) {
@@ -334,6 +355,9 @@ const char js_core[] PROGMEM = R"JS(
                     }
                 } else {
                     // 未キャリブレーション状態
+                    // ★追加: システム停止時にキューをクリア
+                    clearJoystickQueue();
+                    
                     if (joystickBase) {
                         joystickBase.style.opacity = 0.6;
                         console.log('Joystick dimmed (opacity = 0.6)');
@@ -511,6 +535,11 @@ const char js_core[] PROGMEM = R"JS(
         // ★追加: デバイス制御のための関数群
         function disableAllControls() {
             try {
+                // ★追加: システム状態とキューのクリア
+                isJoystickEnabled = false;
+                isSystemReady = false;
+                clearJoystickQueue();
+                
                 // ジョイスティックを無効化
                 if (joystickBase) {
                     joystickBase.style.pointerEvents = 'none';
@@ -529,6 +558,9 @@ const char js_core[] PROGMEM = R"JS(
         
         function enableAllControls() {
             try {
+                // ★追加: システム状態の更新（ただしキャリブレーション状態に応じて）
+                // ここでは isJoystickEnabled は updateUICalibrationStatus で管理
+                
                 // ジョイスティックを有効化
                 if (joystickBase) {
                     joystickBase.style.pointerEvents = 'auto';
@@ -545,6 +577,25 @@ const char js_core[] PROGMEM = R"JS(
             }
         }
         
+        // ★追加: ジョイスティックキューをクリアする関数
+        function clearJoystickQueue() {
+            try {
+                // コマンドキューからジョイスティック関連のコマンドを削除
+                const originalLength = commandQueue.length;
+                commandQueue = commandQueue.filter(item => item.command !== 'joystick');
+                
+                if (originalLength !== commandQueue.length) {
+                    console.log(`Cleared ${originalLength - commandQueue.length} joystick commands from queue`);
+                }
+                
+                // 追加の処理：進行中のジョイスティック処理があれば停止
+                // （ここでは基本的なクリアのみ実装）
+                console.log('Joystick command queue cleared');
+            } catch (error) {
+                console.error('Error clearing joystick queue:', error);
+            }
+        }
+        
         function checkDeviceStatus() {
             // 定期的にデバイス状態をチェック
             sendControlCommand('ping');
@@ -552,6 +603,11 @@ const char js_core[] PROGMEM = R"JS(
         
         // ★追加: 初期化時にデバイス状態チェックを開始
         function startDeviceStatusMonitoring() {
+            // ★追加: 初期状態設定
+            isJoystickEnabled = false;
+            isSystemReady = false;
+            clearJoystickQueue(); // 初期化時にキューをクリア
+            
             // 10秒ごとにデバイス状態をチェック
             setInterval(checkDeviceStatus, 10000);
             
@@ -560,8 +616,8 @@ const char js_core[] PROGMEM = R"JS(
         }
         
         // === DEBUG AND LOGGING UTILITIES ===
-        function logToSerial(level, message, data = null, indent = 0, maxDepth = 2) {
-            // シリアルデバッグ出力
+        function logDebugData(level, message, data = null, indent = 0, maxDepth = 2) {
+            // デバッグデータ出力（コンソールのみ）
             if (typeof message !== 'string') {
                 message = JSON.stringify(message);
             }
@@ -573,6 +629,9 @@ const char js_core[] PROGMEM = R"JS(
             let dataStr = '';
             if (data !== null) {
                 try {
+                    // ★修正: 各関数呼び出しで seenObjects をリセット
+                    seenObjects.clear();
+                    
                     if (typeof data === 'object') {
                         dataStr = ' ' + JSON.stringify(data, (key, value) => {
                             // 循環参照対策
@@ -592,7 +651,7 @@ const char js_core[] PROGMEM = R"JS(
                 }
             }
             
-            // シリアル出力
+            // コンソール出力のみ（サーバーには送信しない）
             console.log(`${indentStr}[${level}] ${message}${dataStr}`);
         }
 )JS";

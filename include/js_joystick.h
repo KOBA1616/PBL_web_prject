@@ -22,9 +22,15 @@ const char js_joystick[] PROGMEM = R"JS(
         let consecutiveZeroCommands = 0;
         let isJoystickActive = false;
         let lastJoystickPosition = { x: 0, y: 0 };
-        const POSITION_THRESHOLD = 2;function calculateJoystickValues(event) {
+        const POSITION_THRESHOLD = 2;        function calculateJoystickValues(event) {
             try {
                 if (!isDragging) return;
+                
+                // ★追加: システム準備状況のチェック
+                if (!isJoystickEnabled || !isSystemReady) {
+                    console.log('Joystick operation blocked - system not ready');
+                    return;
+                }
                 
                 let clientX, clientY;
                 if (event.type.startsWith('touch')) {
@@ -126,6 +132,13 @@ const char js_joystick[] PROGMEM = R"JS(
             }
         }        function onDragStart(event) {
             try {
+                // ★追加: システム準備状況のチェック
+                if (!isJoystickEnabled || !isSystemReady) {
+                    console.log('Joystick drag start blocked - system not ready');
+                    event.preventDefault();
+                    return;
+                }
+                
                 // console.log('onDragStart called, event type:', event.type); // ★修正: ログ抑制
                 isDragging = true;
                 isJoystickActive = true;
@@ -148,6 +161,13 @@ const char js_joystick[] PROGMEM = R"JS(
         function onDrag(event) {
             try {
                 if (!isDragging) return;
+                
+                // ★追加: システム準備状況のチェック
+                if (!isJoystickEnabled || !isSystemReady) {
+                    console.log('Joystick drag blocked - system not ready');
+                    return;
+                }
+                
                 // console.log('onDrag called, event type:', event.type); // ★修正: ログ抑制
                 calculateJoystickValues(event);
                 event.preventDefault();
@@ -166,8 +186,11 @@ const char js_joystick[] PROGMEM = R"JS(
                 // ★修正: 停止信号を1回だけ、確実に送信する
                 console.log('[JOYSTICK] ★DRAG END★ Sending a reliable stop signal.');
                 
+                // ★追加: maxDisplacement の安全性チェック
+                const safeMaxDisplacement = maxDisplacement || 100; // フォールバック値
+                
                 // 即座に停止信号を送信
-                sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: maxDisplacement });
+                sendControlCommand('joystick', { x: 0, y: 0, angle: 0, max_d: safeMaxDisplacement });
                 lastJoystickPosition = { x: 0, y: 0 };
                 lastSentTime = Date.now();
                 

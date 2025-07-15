@@ -41,6 +41,15 @@ String WebContentManager::getCompleteHTML() {
                     return;
                 }
                 
+                // ★追加: システム状態変数の明示的初期化
+                console.log('Initializing system state variables...');
+                isSystemReady = false;
+                isJoystickEnabled = false;
+                if (typeof seenObjects !== 'undefined') {
+                    seenObjects.clear();
+                }
+                console.log('✓ System state variables initialized');
+                
                 // 即座にステータス更新
                 statusDisplay.textContent = 'Initializing...';
                 console.log('Status display updated to Initializing...');
@@ -64,8 +73,8 @@ String WebContentManager::getCompleteHTML() {
                         }                        // ボタンイベントリスナー設定
                         setupButtonEventListeners();
                         
-                        // 移動平均システム初期化
-                        initializeMovingAverage();
+                        // ★削除: 移動平均システムは削除されたため、呼び出しも削除
+                        // initializeMovingAverage(); // REMOVED
                           // ネットワーク監視開始
                         startNetworkMonitoring();
                         
@@ -115,6 +124,15 @@ String WebContentManager::getCompleteHTML() {
                 startButton.addEventListener('click', function(event) {
                     console.log('Start button clicked');
                     event.preventDefault();
+                    
+                    // ★追加: STARTボタン押下時にジョイスティックキューをクリア
+                    clearJoystickQueue();
+                    console.log('Joystick command queue cleared on START button press');
+                    
+                    // ★追加: システム状態をリセット
+                    isJoystickEnabled = false;  // 一時的に無効化（サーバー応答で有効化される）
+                    isSystemReady = false;
+                    
                     sendControlCommand('start');
                 });
                 console.log('✓ Start button listener added');
@@ -126,6 +144,15 @@ String WebContentManager::getCompleteHTML() {
                 stopButton.addEventListener('click', function(event) {
                     console.log('Stop button clicked');
                     event.preventDefault();
+                    
+                    // ★追加: STOPボタン押下時にもジョイスティックキューをクリア
+                    clearJoystickQueue();
+                    console.log('Joystick command queue cleared on STOP button press');
+                    
+                    // ★追加: システム状態を停止状態に設定
+                    isJoystickEnabled = false;
+                    isSystemReady = false;
+                    
                     sendControlCommand('stop');
                 });
                 console.log('✓ Stop button listener added');
