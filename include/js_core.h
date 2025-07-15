@@ -30,7 +30,7 @@ const char js_core[] PROGMEM = R"JS(
         if (!statusDisplay) handleComponentError('DOM', new Error('status_display element not found'));
 
         // === CORE FUNCTIONS ===
-          function updateStatus(message) {
+        function updateStatus(message) {
             try {
                 const now = Date.now();
                 
@@ -43,21 +43,59 @@ const char js_core[] PROGMEM = R"JS(
                 if (statusDisplay) {
                     statusDisplay.textContent = message;
                     
-                    // Don't disable interface for connection status messages
-                    if (message.toLowerCase().includes('waiting') || 
-                        message.toLowerCase().includes('connecting') ||
-                        message.toLowerCase().includes('error')) {
-                        statusDisplay.style.backgroundColor = '#f39c12';
+                    // ★修正: 用途別の背景色分類
+                    const msgLower = message.toLowerCase();
+                    
+                    // エラー関係：背景オレンジ
+                    if (msgLower.includes('error') || 
+                        msgLower.includes('timeout') || 
+                        msgLower.includes('failed') || 
+                        msgLower.includes('warning') ||
+                        msgLower.includes('デバイスが使用中') ||
+                        msgLower.includes('device_busy')) {
+                        statusDisplay.style.backgroundColor = '#f39c12';  // オレンジ
                         statusDisplay.style.color = '#fff';
-                        
-                        // Keep START button enabled during connection attempts
-                        if (startButton && !message.toLowerCase().includes('calibrated')) {
-                            startButton.disabled = false;
-                        }
-                    } else {
-                        statusDisplay.style.backgroundColor = '#e0e0e0';
+                    }
+                    // 接続関係：水色
+                    else if (msgLower.includes('connecting') || 
+                             msgLower.includes('connection') || 
+                             msgLower.includes('waiting') ||
+                             msgLower.includes('restored') ||
+                             msgLower.includes('offline') ||
+                             msgLower.includes('retrying')) {
+                        statusDisplay.style.backgroundColor = '#3498db';  // 水色
+                        statusDisplay.style.color = '#fff';
+                    }
+                    // 初期動作関係：黄緑
+                    else if (msgLower.includes('ready') || 
+                             msgLower.includes('calibrat') || 
+                             msgLower.includes('system') ||
+                             msgLower.includes('start') ||
+                             msgLower.includes('standby') ||
+                             msgLower.includes('enable')) {
+                        statusDisplay.style.backgroundColor = '#2ecc71';  // 黄緑
+                        statusDisplay.style.color = '#fff';
+                    }
+                    // コマンド関係：グレー
+                    else if (msgLower.includes('sending') || 
+                             msgLower.includes('command') || 
+                             msgLower.includes('sent') ||
+                             msgLower.includes('stop') ||
+                             msgLower.includes('motor')) {
+                        statusDisplay.style.backgroundColor = '#95a5a6';  // グレー
+                        statusDisplay.style.color = '#fff';
+                    }
+                    // デフォルト：薄いグレー
+                    else {
+                        statusDisplay.style.backgroundColor = '#e0e0e0';  // 薄いグレー
                         statusDisplay.style.color = '#333';
-                    }                }
+                    }
+                    
+                    // Keep START button enabled during connection attempts
+                    if (startButton && !msgLower.includes('calibrated')) {
+                        startButton.disabled = false;
+                    }
+                }
                 
                 // ★修正: デバッグログも制限（ちらつき時のログ量軽減）
                 if (message !== 'Standby') { // Standbyメッセージはログ出力しない
