@@ -2,7 +2,7 @@
 
 ## 📋 システム概要
 
-この水中ロボット制御システムは、WebブラウザからWi-Fi経由でロボットの前進・後進・旋回を制御するシステムです。raspberry pi pico wマイクロコントローラーを使用し、2つのスラスター（推進器）を独立制御することで、緻密な動作を実現しています。
+この水中ロボット制御システムは、WebブラウザからWi-Fi経由でロボットの前進・後進・旋回を制御するシステムです。Raspberry Pi Pico Wマイクロコントローラーを使用し、2つのスラスター（推進器）を独立制御することで、緻密な動作を実現しています。
 
 ## 🎮 操作方法
 
@@ -148,10 +148,10 @@ Stop状態:
 ### ピン配置
 ```cpp
 // モーター制御ピン
-#define LEFT_MOTOR_PIN 2           // 左モーター前進信号
-#define LEFT_MOTOR_REVERSE_PIN 15  // 左モーター反転信号  
-#define RIGHT_MOTOR_PIN 4          // 右モーター前進信号
-#define RIGHT_MOTOR_REVERSE_PIN 5  // 右モーター反転信号
+#define LEFT_MOTOR_PIN 18          // 左モーター前進信号
+#define LEFT_MOTOR_REVERSE_PIN 19  // 左モーター反転信号  
+#define RIGHT_MOTOR_PIN 20         // 右モーター前進信号
+#define RIGHT_MOTOR_REVERSE_PIN 21 // 右モーター反転信号
 ```
 
 ### ESC信号要件
@@ -253,10 +253,10 @@ Stop状態:
 #### 緊急停止手順
 1. **即座停止**: 赤い「STOP」ボタンを押す
 2. **通信切断**: WiFiを切断またはブラウザを閉じる
-3. **電源切断**: ESP32の電源を物理的に切断
+3. **電源切断**: Raspberry Pi Pico Wの電源を物理的に切断
 
 #### システムリセット手順
-1. ESP32のリセットボタンを押す
+1. Raspberry Pi Pico Wのリセットボタンを押す
 2. シリアルモニターで起動メッセージを確認
 3. WiFi再接続
 4. Webページを再度開く
@@ -277,7 +277,7 @@ Stop状態:
 
 **最終更新**: 2025年7月
 **バージョン**: v2.1 (実装確認版)
-**対応ハードウェア**: ESP32 + 双方向ESC × 2
+**対応ハードウェア**: Raspberry Pi Pico W + 双方向ESC × 2
 
 ## 📝 実装状況の注記
 

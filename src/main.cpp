@@ -11,10 +11,10 @@ const char *AP_SSID = "PBL_server";
 const char *AP_PASSWORD = "PBL_pass";
 
 // GPIO definitions for motors (passed to MotorController)
-const int LEFT_MOTOR_PIN = 0;
-const int LEFT_MOTOR_reverse_PIN = 1;
-const int RIGHT_MOTOR_PIN = 3;
-const int RIGHT_MOTOR_reverse_PIN = 4;
+const int LEFT_MOTOR_PIN = 18;
+const int LEFT_MOTOR_reverse_PIN = 19;
+const int RIGHT_MOTOR_PIN = 20;
+const int RIGHT_MOTOR_reverse_PIN = 21;
 
 // LED pin definition (Pico W built-in LED)
 const int LED_PIN = LED_BUILTIN; // Built-in LED on Pico W
