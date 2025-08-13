@@ -106,6 +106,27 @@ const char css_styles[] PROGMEM = R"CSS(
             max-width: 400px;
             box-sizing: border-box;
         }
+        #connection-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+            text-align: center;
+            flex-direction: column;
+            font-size: 24px;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        #connection-overlay.hidden {
+            display: none;
+        }
 )CSS";
 
 #endif // CSS_STYLES_H

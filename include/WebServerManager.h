@@ -26,7 +26,7 @@ private:
     String currentControllerIP_;           // 現在制御中のデバイスのIPアドレス
     unsigned long lastActivityTime_;       // 最後のアクティビティ時刻
     bool isControllerActive_;              // コントローラーがアクティブかどうか
-    static const unsigned long CONTROLLER_TIMEOUT_MS = 60000; // 1分（60秒）でタイムアウト
+    static const unsigned long CONTROLLER_TIMEOUT_MS = 15000; // ★修正: 15秒でタイムアウト
       // ★追加: 接続監視とSTOP自動送信のためのメンバー変数
     bool lastMotorState_;                  // 前回のモーター状態
     unsigned long lastConnectionCheck_;    // 最後の接続チェック時刻
