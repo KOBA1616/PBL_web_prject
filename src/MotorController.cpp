@@ -341,8 +341,7 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
                   forward_power, turn_power, left_power, right_power, gradualStopFactor);
     */
     
-    // 逆回転制御の判定：forward_powerが負の時のみ逆回転
-    bool is_reverse_mode = (forward_power < 0);
+    // ★修正: 各モーターのパワー値の符号に基づいて個別に逆回転を制御
     
     // 左モーターの信号計算
     if (left_power == 0) {
@@ -350,15 +349,13 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         targetLeftPulse_ = esc_pulse_stop_us_; // 1100μs
         targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF
     } else {
-        // パワーの絶対値でパルス幅を計算（旋回時の負のパワーも正転で処理）
+        // パワーの絶対値でパルス幅を計算
         float abs_left_power = abs(left_power);
         targetLeftPulse_ = map(abs_left_power * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
         
-        // 逆回転信号は前進/後進モードでのみ制御
-        if (is_reverse_mode) {
+        // 逆回転信号は left_power の符号で決定
+        if (left_power < 0) {
             targetLeftReversePulse_ = REVERSE_SIGNAL_ON_US; // 1940μs = ON（逆回転方向）
-            Serial.printf("[MOTOR] LEFT REVERSE MODE - abs_power=%.2f forward_pulse=%dus reverse_pulse=%dus\n", 
-                          abs_left_power, targetLeftPulse_, targetLeftReversePulse_);
         } else {
             targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF
         }
@@ -370,15 +367,13 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         targetRightPulse_ = esc_pulse_stop_us_; // 1100μs
         targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF
     } else {
-        // パワーの絶対値でパルス幅を計算（旋回時の負のパワーも正転で処理）
+        // パワーの絶対値でパルス幅を計算
         float abs_right_power = abs(right_power);
         targetRightPulse_ = map(abs_right_power * 100, 0, 100, DEFAULT_ESC_PULSE_NEUTRAL_US, esc_pulse_forward_high_us_);
         
-        // 逆回転信号は前進/後進モードでのみ制御
-        if (is_reverse_mode) {
+        // 逆回転信号は right_power の符号で決定
+        if (right_power < 0) {
             targetRightReversePulse_ = REVERSE_SIGNAL_ON_US; // 1940μs = ON（逆回転方向）
-            Serial.printf("[MOTOR] RIGHT REVERSE MODE - abs_power=%.2f forward_pulse=%dus reverse_pulse=%dus\n", 
-                          abs_right_power, targetRightPulse_, targetRightReversePulse_);
         } else {
             targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US; // 1100μs = OFF
         }
