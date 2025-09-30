@@ -61,7 +61,7 @@ void WebSocketManager::handleClientConnected(uint8_t num) {
     IPAddress ip = websocketsServer_.remoteIP(num);
     Serial.printf("[WSS] Client #%u connected from %s\n", num, ip.toString().c_str());
     last_pong_times_[num] = millis();
-    sendStatusResponse(num, "Connected to WebSocket server");
+    sendStatusResponse(num, "サーバーに接続しました");
 }
 
 void WebSocketManager::handleClientDisconnected(uint8_t num) {
@@ -106,7 +106,7 @@ void WebSocketManager::handleControlAction(uint8_t num, const ArduinoJson::JsonD
     // These actions require exclusive control
     if (strcmp(action, ACTION_JOYSTICK) == 0 || strcmp(action, ACTION_START) == 0 || strcmp(action, ACTION_STOP) == 0) {
         if (!checkControlPermission(num)) {
-            sendErrorResponse(num, "Device is busy with another controller.");
+            sendErrorResponse(num, "他のコントローラーが使用中です。");
             return;
         }
     }
@@ -122,15 +122,15 @@ void WebSocketManager::handleControlAction(uint8_t num, const ArduinoJson::JsonD
         Serial.println("[WSS] Received start command.");
         motorController_.calibrateESCs();
         StaticJsonDocument<128> response_doc;
-        response_doc[KEY_STATUS] = "ESCs calibrated";
+        response_doc[KEY_STATUS] = "キャリブレーション完了。操作可能です。";
         response_doc[KEY_CALIBRATED] = true;
         sendJsonResponse(num, response_doc);
     } else if (strcmp(action, ACTION_STOP) == 0) {
         Serial.println("[WSS] Received stop command.");
         motorController_.stopMotors();
         StaticJsonDocument<128> response_doc;
-        response_doc[KEY_STATUS] = "Motors stopped";
-        response_doc[KEY_CALIBRATED] = true; // Assuming stop implies calibration is done
+        response_doc[KEY_STATUS] = "モーターを停止しました。再開するにはSTARTを押してください。";
+        response_doc[KEY_CALIBRATED] = false;
         sendJsonResponse(num, response_doc);
     }
 }
