@@ -2,13 +2,26 @@
 #include <ArduinoJson.h>
 #include <vector>
 
+// Define static constants
+const char* WebSocketManager::KEY_ACTION = "action";
+const char* WebSocketManager::KEY_STATUS = "status";
+const char* WebSocketManager::KEY_ERROR = "error";
+const char* WebSocketManager::KEY_X = "x";
+const char* WebSocketManager::KEY_Y = "y";
+const char* WebSocketManager::KEY_MAX_D = "max_d";
+const char* WebSocketManager::KEY_CALIBRATED = "calibrated";
+const char* WebSocketManager::ACTION_PING = "ping";
+const char* WebSocketManager::ACTION_PONG = "pong";
+const char* WebSocketManager::ACTION_JOYSTICK = "joystick";
+const char* WebSocketManager::ACTION_START = "start";
+const char* WebSocketManager::ACTION_STOP = "stop";
+
 WebSocketManager::WebSocketManager(MotorController& motorController)
-    : websocketsServer_(81),
+    : websocketsServer_(WEBSOCKET_PORT),
       motorController_(motorController),
-      controller_num_(255),
+      controller_num_(NO_CONTROLLER),
       controller_active_(false),
       last_ping_time_(0) {
-    // Initialize pong times
     for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; ++i) {
         last_pong_times_[i] = 0;
     }
@@ -16,10 +29,10 @@ WebSocketManager::WebSocketManager(MotorController& motorController)
 
 void WebSocketManager::begin() {
     websocketsServer_.begin();
-    websocketsServer_.onEvent([this](uint8_t num, WStype_t type, uint8_t * payload, size_t length) {
+    websocketsServer_.onEvent([this](uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
         this->onWebSocketEvent(num, type, payload, length);
     });
-    Serial.println("[WSS] WebSocket server started on port 81.");
+    Serial.printf("[WSS] WebSocket server started on port %d.\n", WEBSOCKET_PORT);
 }
 
 void WebSocketManager::loop() {
@@ -27,106 +40,149 @@ void WebSocketManager::loop() {
     checkHeartbeat();
 }
 
-void WebSocketManager::checkHeartbeat() {
-    unsigned long current_time = millis();
-    // Time to send a new ping?
-    if (current_time - last_ping_time_ > PING_INTERVAL_MS) {
-        last_ping_time_ = current_time;
-
-        // Find all connected clients
-        std::vector<uint8_t> clients;
-        websocketsServer_.getClients(clients);
-
-        // Send a ping to all connected clients
-        for (uint8_t num : clients) {
-            // If we haven't received a pong since the last ping, the client is lagging.
-            // PONG_TIMEOUT_MS is the grace period.
-            if (last_pong_times_[num] != 0 && (current_time - last_pong_times_[num] > PING_INTERVAL_MS + PONG_TIMEOUT_MS)) {
-                Serial.printf("[WSS] Client #%u timed out. Disconnecting.\n", num);
-                websocketsServer_.disconnect(num);
-                continue; // Don't ping a client we are disconnecting
-            }
-            websocketsServer_.sendTXT(num, "{\"action\":\"ping\"}");
-        }
+void WebSocketManager::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
+    switch (type) {
+        case WStype_DISCONNECTED:
+            handleClientDisconnected(num);
+            break;
+        case WStype_CONNECTED:
+            handleClientConnected(num);
+            break;
+        case WStype_TEXT:
+            handleTextMessage(num, payload, length);
+            break;
+        default:
+            // Other event types are not handled
+            break;
     }
 }
 
-void WebSocketManager::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length) {
-    switch (type) {
-        case WStype_DISCONNECTED:
-            Serial.printf("[WSS] Client #%u disconnected.\n", num);
-            last_pong_times_[num] = 0; // Clear pong time
-            if (controller_active_ && num == controller_num_) {
-                Serial.println("[WSS] Controller has disconnected. Stopping motors and releasing control.");
-                motorController_.stopMotors();
-                controller_active_ = false;
-                controller_num_ = 255;
-            }
-            break;
-        case WStype_CONNECTED: {
-            IPAddress ip = websocketsServer_.remoteIP(num);
-            Serial.printf("[WSS] Client #%u connected from %d.%d.%d.%d\n", num, ip[0], ip[1], ip[2], ip[3]);
-            last_pong_times_[num] = millis(); // Initialize pong time
-            websocketsServer_.sendTXT(num, "{\"status\":\"Connected to WebSocket server\"}");
-            break;
+void WebSocketManager::handleClientConnected(uint8_t num) {
+    IPAddress ip = websocketsServer_.remoteIP(num);
+    Serial.printf("[WSS] Client #%u connected from %s\n", num, ip.toString().c_str());
+    last_pong_times_[num] = millis();
+    sendStatusResponse(num, "Connected to WebSocket server");
+}
+
+void WebSocketManager::handleClientDisconnected(uint8_t num) {
+    Serial.printf("[WSS] Client #%u disconnected.\n", num);
+    last_pong_times_[num] = 0;
+    if (controller_active_ && num == controller_num_) {
+        Serial.println("[WSS] Controller has disconnected. Stopping motors and releasing control.");
+        motorController_.stopMotors();
+        controller_active_ = false;
+        controller_num_ = NO_CONTROLLER;
+    }
+}
+
+void WebSocketManager::handleTextMessage(uint8_t num, const uint8_t* payload, size_t length) {
+    last_pong_times_[num] = millis();
+
+    StaticJsonDocument<256> doc;
+    DeserializationError error = deserializeJson(doc, payload, length);
+
+    if (error) {
+        sendErrorResponse(num, "Invalid JSON");
+        return;
+    }
+
+    const char* action = doc[KEY_ACTION];
+    if (action == nullptr) {
+        sendErrorResponse(num, "Action not specified");
+        return;
+    }
+
+    if (strcmp(action, ACTION_PONG) == 0) {
+        return; // Heartbeat pong, no action needed
+    }
+
+    // For all other actions, handle them in a separate function
+    handleControlAction(num, doc);
+}
+
+void WebSocketManager::handleControlAction(uint8_t num, const ArduinoJson::JsonDocument& doc) {
+    const char* action = doc[KEY_ACTION];
+
+    // These actions require exclusive control
+    if (strcmp(action, ACTION_JOYSTICK) == 0 || strcmp(action, ACTION_START) == 0 || strcmp(action, ACTION_STOP) == 0) {
+        if (!checkControlPermission(num)) {
+            sendErrorResponse(num, "Device is busy with another controller.");
+            return;
         }
-        case WStype_TEXT: {
-            // Received a message, so client is alive. Update their pong time.
-            last_pong_times_[num] = millis();
+    }
 
-            StaticJsonDocument<256> doc;
-            DeserializationError error = deserializeJson(doc, payload, length);
-
-            if (error) {
-                websocketsServer_.sendTXT(num, "{\"error\":\"Invalid JSON\"}");
-                return;
-            }
-
-            const char* action = doc["action"];
-            if (action == nullptr) {
-                websocketsServer_.sendTXT(num, "{\"error\":\"Action not specified\"}");
-                return;
-            }
-
-            // Handle pong separately from control commands
-            if (strcmp(action, "pong") == 0) {
-                // Already updated pong time above, so just return.
-                return;
-            }
-
-            // Check for control permission for actions that require it
-            if (strcmp(action, "joystick") == 0 || strcmp(action, "start") == 0 || strcmp(action, "stop") == 0) {
-                if (controller_active_ && num != controller_num_) {
-                    websocketsServer_.sendTXT(num, "{\"error\":\"Device is busy with another controller.\"}");
-                    return;
-                }
-                if (!controller_active_) {
-                    Serial.printf("[WSS] Client #%u has taken control.\n", num);
-                }
-                controller_active_ = true;
-                controller_num_ = num;
-            }
-
-            // Process actions
-            if (strcmp(action, "joystick") == 0) {
-                if (doc.containsKey("x") && doc.containsKey("y")) {
-                    float joystick_x = doc["x"];
-                    float joystick_y = doc["y"];
-                    float joystick_radius = doc.containsKey("max_d") ? doc["max_d"].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
-                    motorController_.drive(joystick_x, joystick_y, joystick_radius);
-                }
-            } else if (strcmp(action, "start") == 0) {
-                Serial.println("[WSS] Received start command.");
-                motorController_.calibrateESCs();
-                websocketsServer_.sendTXT(num, "{\"status\":\"ESCs calibrated\", \"calibrated\": true}");
-            } else if (strcmp(action, "stop") == 0) {
-                Serial.println("[WSS] Received stop command.");
-                motorController_.stopMotors();
-                websocketsServer_.sendTXT(num, "{\"status\":\"Motors stopped\", \"calibrated\": true}");
-            }
-            break;
+    if (strcmp(action, ACTION_JOYSTICK) == 0) {
+        if (doc.containsKey(KEY_X) && doc.containsKey(KEY_Y)) {
+            float joystick_x = doc[KEY_X];
+            float joystick_y = doc[KEY_Y];
+            float joystick_radius = doc.containsKey(KEY_MAX_D) ? doc[KEY_MAX_D].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
+            motorController_.drive(joystick_x, joystick_y, joystick_radius);
         }
-        default:
-            break;
+    } else if (strcmp(action, ACTION_START) == 0) {
+        Serial.println("[WSS] Received start command.");
+        motorController_.calibrateESCs();
+        StaticJsonDocument<128> response_doc;
+        response_doc[KEY_STATUS] = "ESCs calibrated";
+        response_doc[KEY_CALIBRATED] = true;
+        sendJsonResponse(num, response_doc);
+    } else if (strcmp(action, ACTION_STOP) == 0) {
+        Serial.println("[WSS] Received stop command.");
+        motorController_.stopMotors();
+        StaticJsonDocument<128> response_doc;
+        response_doc[KEY_STATUS] = "Motors stopped";
+        response_doc[KEY_CALIBRATED] = true; // Assuming stop implies calibration is done
+        sendJsonResponse(num, response_doc);
+    }
+}
+
+bool WebSocketManager::checkControlPermission(uint8_t num) {
+    if (controller_active_ && num != controller_num_) {
+        return false; // Another client is in control
+    }
+    if (!controller_active_) {
+        Serial.printf("[WSS] Client #%u has taken control.\n", num);
+        controller_active_ = true;
+        controller_num_ = num;
+    }
+    return true;
+}
+
+void WebSocketManager::sendJsonResponse(uint8_t num, const ArduinoJson::JsonDocument& doc) {
+    String response;
+    serializeJson(doc, response);
+    websocketsServer_.sendTXT(num, response);
+}
+
+void WebSocketManager::sendErrorResponse(uint8_t num, const char* message) {
+    StaticJsonDocument<128> doc;
+    doc[KEY_ERROR] = message;
+    sendJsonResponse(num, doc);
+}
+
+void WebSocketManager::sendStatusResponse(uint8_t num, const char* message) {
+    StaticJsonDocument<128> doc;
+    doc[KEY_STATUS] = message;
+    sendJsonResponse(num, doc);
+}
+
+void WebSocketManager::checkHeartbeat() {
+    unsigned long current_time = millis();
+    if (current_time - last_ping_time_ > PING_INTERVAL_MS) {
+        last_ping_time_ = current_time;
+
+        std::vector<uint8_t> clients;
+        websocketsServer_.getClients(clients);
+
+        for (uint8_t num : clients) {
+            if (last_pong_times_[num] != 0 && (current_time - last_pong_times_[num] > PING_INTERVAL_MS + PONG_TIMEOUT_MS)) {
+                Serial.printf("[WSS] Client #%u timed out. Disconnecting.\n", num);
+                websocketsServer_.disconnect(num);
+                // onWebSocketEvent will handle the rest of the cleanup
+            } else {
+                StaticJsonDocument<32> ping_doc;
+                ping_doc[KEY_ACTION] = ACTION_PING;
+                sendJsonResponse(num, ping_doc);
+            }
+        }
     }
 }
