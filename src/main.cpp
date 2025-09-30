@@ -19,6 +19,11 @@ const int RIGHT_MOTOR_reverse_PIN = 21;
 // LED pin definition (Pico W built-in LED)
 const int LED_PIN = LED_BUILTIN; // Built-in LED on Pico W
 
+// Status LED pin definitions
+const int WHITE_LED_1_PIN = 5;    // 通信準備状況表示
+const int WHITE_LED_2_PIN = 8;    // 正常運転状況表示  
+const int RED_LED_PIN = 9;        // 異常停止状態表示
+
 // Create MotorController instance (no logger)
 MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN);
 
@@ -27,11 +32,77 @@ MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MO
 // Create WebServerManager instance (MotorController only)
 WebServerManager webServerManager(motorController);
 
+// System status enumeration
+enum SystemStatus {
+    STATUS_BOOTING,        // 起動中
+    STATUS_COMM_READY,     // 通信準備完了
+    STATUS_NORMAL_OP,      // 正常運転中
+    STATUS_ERROR_STOP      // 異常停止
+};
+
+SystemStatus currentStatus = STATUS_BOOTING;
+
+// LED control functions
+void initStatusLEDs() {
+    pinMode(WHITE_LED_1_PIN, OUTPUT);
+    pinMode(WHITE_LED_2_PIN, OUTPUT);
+    pinMode(RED_LED_PIN, OUTPUT);
+    
+    // 初期状態：全LED消灯
+    digitalWrite(WHITE_LED_1_PIN, LOW);
+    digitalWrite(WHITE_LED_2_PIN, LOW);
+    digitalWrite(RED_LED_PIN, LOW);
+}
+
+void updateStatusLEDs() {
+    switch (currentStatus) {
+        case STATUS_BOOTING:
+            // 起動中：赤LED点滅
+            {
+                static unsigned long lastBlink = 0;
+                static bool redState = false;
+                if (millis() - lastBlink > 500) {
+                    redState = !redState;
+                    digitalWrite(RED_LED_PIN, redState ? HIGH : LOW);
+                    digitalWrite(WHITE_LED_1_PIN, LOW);
+                    digitalWrite(WHITE_LED_2_PIN, LOW);
+                    lastBlink = millis();
+                }
+            }
+            break;
+            
+        case STATUS_COMM_READY:
+            // 通信準備完了：白LED1点灯、他消灯
+            digitalWrite(WHITE_LED_1_PIN, HIGH);
+            digitalWrite(WHITE_LED_2_PIN, LOW);
+            digitalWrite(RED_LED_PIN, LOW);
+            break;
+            
+        case STATUS_NORMAL_OP:
+            // 正常運転中：白LED1,2両方点灯、赤LED消灯
+            digitalWrite(WHITE_LED_1_PIN, HIGH);
+            digitalWrite(WHITE_LED_2_PIN, HIGH);
+            digitalWrite(RED_LED_PIN, LOW);
+            break;
+            
+        case STATUS_ERROR_STOP:
+            // 異常停止：赤LED点灯、白LED消灯
+            digitalWrite(WHITE_LED_1_PIN, LOW);
+            digitalWrite(WHITE_LED_2_PIN, LOW);
+            digitalWrite(RED_LED_PIN, HIGH);
+            break;
+    }
+}
+
 void setup() {
     Serial.begin(115200);    
 
     // 最優先でLEDを点滅させて起動を確認
     pinMode(LED_BUILTIN, OUTPUT);
+    
+    // ステータスLED初期化
+    initStatusLEDs();
+    currentStatus = STATUS_BOOTING;
     
     // 電源状態チェック - ESC電源の場合は電圧が不安定な可能性
     // 起動時の電源安定化待機（ESC電源対応）
@@ -111,9 +182,13 @@ void setup() {
 
     motorController.attach(); // シリアル有無に関わらず初期化
     
+    // モーター初期化完了後、通信準備状態に移行
+    currentStatus = STATUS_COMM_READY;
+    
     // ESCキャリブレーションとパルス信号は手動実行のみ（自動実行しない）
     if (serial_opened_once) {
         Serial.println("[MOTOR] Servos attached. Pulse signals will start when Start button is pressed.");
+        Serial.println("[LED] Status changed to COMM_READY - Communication ready.");
         Serial.println("[WIFI] AP initialization starting...");
     }    WiFi.mode(WIFI_AP);
 
@@ -141,7 +216,12 @@ void setup() {
             Serial.print("PBL_server at IP: ");
             Serial.println(WiFi.softAPIP());
             Serial.println("[WEB] HTTP server started.");
+            Serial.println("[LED] Status changed to NORMAL_OP - System fully operational.");
         }
+        
+        // Wi-Fi起動成功：正常運転状態に移行
+        currentStatus = STATUS_NORMAL_OP;
+        
         // LEDを3回短く点滅させてWi-Fi起動完了を表示
         for (int i = 0; i < 3; i++) {
             digitalWrite(LED_PIN, LOW);
@@ -153,13 +233,19 @@ void setup() {
     } else {
         if (serial_opened_once) {
             Serial.println("[FATAL] AP setup failed after multiple retries!");
+            Serial.println("[LED] Status changed to ERROR_STOP - Critical error.");
         }
+        
+        // Wi-Fi設定失敗：異常停止状態に移行
+        currentStatus = STATUS_ERROR_STOP;
+        
         // Wi-Fi設定失敗時は連続短点滅でエラー表示
         while (true) {
             digitalWrite(LED_PIN, HIGH);
             delay(200);
             digitalWrite(LED_PIN, LOW);
             delay(200);
+            updateStatusLEDs(); // 異常停止LEDも表示
         }
     }
     if (serial_opened_once) {
@@ -197,12 +283,35 @@ void loop() {
     }
     */
 
+    // ステータスLEDの更新
+    updateStatusLEDs();
+    
+    // システム状態の監視と異常検知
+    static unsigned long lastStatusCheck = 0;
+    if (millis() - lastStatusCheck > 1000) { // 1秒ごとにチェック
+        lastStatusCheck = millis();
+        
+        // Wi-Fi AP状態をチェック
+        if (currentStatus == STATUS_NORMAL_OP && WiFi.softAPIP() == IPAddress(0,0,0,0)) {
+            currentStatus = STATUS_ERROR_STOP;
+            if (Serial) {
+                Serial.println("[ERROR] Wi-Fi AP failed - Status changed to ERROR_STOP");
+            }
+        }
+        
+        // モーター状態やその他の異常もここで検知可能
+        // 例：モーターコントローラーにエラー検知機能があれば
+        // if (motorController.hasError()) {
+        //     currentStatus = STATUS_ERROR_STOP;
+        // }
+    }
+
     webServerManager.handleClient(); // この中で接続監視も実行される
     
     // ★重要: ESCへの確実なパルス供給のため、update()を高頻度で呼び出し
     motorController.update(); // パルス信号の継続的な出力とスムージング処理
     
-    // LED status indication based on system state
+    // LED status indication based on system state (built-in LED)
     static unsigned long lastLedUpdate = 0; // Initialize to 0 to allow immediate first update
     static bool ledState = true; // Start with LED on
     static bool firstRun = true; // Flag to handle first run
@@ -216,6 +325,7 @@ void loop() {
         firstRun = false;
     }
     
+    // 内蔵LEDはモーターキャリブレーション状態のみ表示
     if (motorController.isCalibrated()) {
         // Calibrated: Solid LED (always on)
         if (!ledState) {
