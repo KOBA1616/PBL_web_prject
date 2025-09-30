@@ -19,7 +19,7 @@ const char html_header[] PROGMEM = R"HTML(
 const char html_body_start[] PROGMEM = R"HTML(    </style>
 </head>
 <body>
-    <div id="connection-overlay">
+    <div id="connection-overlay" class="hidden">
         <div id="connection-status-text"></div>
     </div>
     <!-- DEVICE_STATUS_INJECTION -->
