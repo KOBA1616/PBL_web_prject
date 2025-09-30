@@ -6,11 +6,15 @@
 
 const char js_core[] PROGMEM = R"JS(
         // === CORE VARIABLES ===
+        let isDeviceBusy = false; // デバイス使用中状態を追跡
+        let isRetrying = false; // ★追加: 再試行ループ中のフラグ
         const joystickBase = document.getElementById('joystick-base');
         const joystickHandle = document.getElementById('joystick-handle');
         const startButton = document.getElementById('start');
         const stopButton = document.getElementById('stop');
         const statusDisplay = document.getElementById('status_display');
+        const connectionOverlay = document.getElementById('connection-overlay');
+        const connectionStatusText = document.getElementById('connection-status-text');
 
         // ★追加: システム状態管理変数（早期初期化）
         let isSystemReady = false;
@@ -28,15 +32,25 @@ const char js_core[] PROGMEM = R"JS(
         if (!startButton) handleComponentError('DOM', new Error('start button element not found'));
         if (!stopButton) handleComponentError('DOM', new Error('stop button element not found'));
         if (!statusDisplay) handleComponentError('DOM', new Error('status_display element not found'));
+        if (!connectionOverlay) handleComponentError('DOM', new Error('connection-overlay element not found'));
+        if (!connectionStatusText) handleComponentError('DOM', new Error('connection-status-text element not found'));
 
         // === CORE FUNCTIONS ===
+        function showConnectionOverlay(message) {
+            connectionStatusText.innerHTML = message;
+            connectionOverlay.classList.remove('hidden');
+        }
+
+        function hideConnectionOverlay() {
+            connectionOverlay.classList.add('hidden');
+        }
+
         function updateStatus(message) {
             try {
                 const now = Date.now();
                 
                 // ステータス更新の間隔をチェック
                 if (now - lastStatusUpdate < STATUS_UPDATE_THROTTLE && message === lastStatusMessage) {
-                    // 前回と同じメッセージで、かつ間隔内の場合は更新をスキップ
                     return;
                 }
                 
@@ -102,27 +116,26 @@ const char js_core[] PROGMEM = R"JS(
                     logDebugData('debug', `Status updated: ${message}`);
                 }
                 
-                // ステータス更新情報を保存
                 lastStatusUpdate = now;
                 lastStatusMessage = message;
             } catch (error) {
                 handleComponentError('Status', error);
             }
-        }        // Connection state management
+        }
         let connectionState = {
             isOnline: true,
             lastSuccessTime: Date.now(),
             retryCount: 0,
             maxRetries: 3,
-            baseTimeout: 5000,  // ★変更: 3000ms -> 5000ms
-            maxTimeout: 20000 // ★変更: 15000ms -> 20000ms
+            baseTimeout: 5000,
+            maxTimeout: 20000
         };
         
-        // Command queue for offline scenarios
         let commandQueue = [];
         
         function sendControlCommand(command, data = {}, retryAttempt = 0) {
             try {
+<<<<<<< HEAD
                 // ★追加: ジョイスティックコマンドの制御
                 if (command === 'joystick' && !isJoystickEnabled) {
                     console.log('Joystick command blocked - system not ready');
@@ -130,26 +143,35 @@ const char js_core[] PROGMEM = R"JS(
                 }
                 
                 logDebugData('debug', `Sending command: ${command} (attempt ${retryAttempt + 1})`, null, 0, 0);
+=======
+                // ★修正: 再試行ループ中の新規コマンドをブロック
+                if (isRetrying && retryAttempt === 0) {
+                    if (command !== 'joystick' && command !== 'ping') {
+                        queueCommand(command, data);
+                    }
+                    return;
+                }
+
+                logToSerial('debug', `Sending command: ${command} (attempt ${retryAttempt + 1})`, null, 0, 0);
+>>>>>>> 5ef7c4a8ed19f4ed907e37b2657f007287d519c5
                 
-                if (command !== 'joystick') {
+                if (command !== 'joystick' && command !== 'ping') {
                     updateStatus('Sending ' + command + ' command...');
                 }
                 
                 let body = { action: command, ...data };
                 
-                // Dynamic timeout based on connection state and retry attempts
                 const timeoutDuration = Math.min(
                     connectionState.baseTimeout + (retryAttempt * 2000),
                     connectionState.maxTimeout
                 );
                 
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), timeoutDuration);                fetch('/control', {
+                const timeoutId = setTimeout(() => controller.abort(), timeoutDuration);
+
+                fetch('/control', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json; charset=utf-8',
-                        'Accept': 'application/json; charset=utf-8'
-                    },
+                    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Accept': 'application/json; charset=utf-8' },
                     body: JSON.stringify(body),
                     signal: controller.signal
                 }).then(response => {
@@ -160,143 +182,94 @@ const char js_core[] PROGMEM = R"JS(
                         });
                     }
                     return response.json();
-                })                .then(data => {
-                    // Success - reset connection state
+                })
+                .then(data => {
+                    hideConnectionOverlay();
+                    isRetrying = false; // ★追加: 成功時にリトライフラグをリセット
                     connectionState.isOnline = true;
                     connectionState.lastSuccessTime = Date.now();
                     connectionState.retryCount = 0;
                     
-                    // Process queued commands if any
                     processCommandQueue();
                     
-                    console.log('Success:', data);
                     if (!data) {
                         updateStatus('Warning: Server returned empty response');
                         return;
                     }
                     
-                    // ★追加: デバイス制御状態のチェック
                     if (data.device_busy) {
                         updateStatus(data.status || '現在他デバイスが使用中。操作できません。');
                         disableAllControls();
+                        isDeviceBusy = true;
                         return;
                     }
                     
-                    // ★追加: Stop状態の処理
                     if (data.stop_state) {
                         updateStatus(data.status || 'Motors stopped. Press START to re-enable.');
-                        updateUICalibrationStatus(false); // UIを停止状態に設定
-                        console.log('Stop state detected - UI disabled until START pressed');
+                        updateUICalibrationStatus(false);
                         return;
                     }
                     
-                    // 制御権を取得した場合、コントロールを有効化
                     if (data.controller_ip || data.is_controller) {
                         enableAllControls();
-                    }                    if (command === 'joystick') {
-                        if (body.x === 0 && body.y === 0) {
-                            updateStatus('Standby');
-                        } else {
-                            // ★修正: ジョイスティック操作中はステータス更新を控える（ちらつき軽減）
-                            // ステータス表示を更新せず、サイレント処理
-                        }
+                    }
+
+                    if (command === 'joystick') {
+                        if (body.x === 0 && body.y === 0) updateStatus('Standby');
                     } else if (command === 'ping') {
-                        // ★追加: ping応答時はステータス表示を更新しない
-                        console.log('Ping successful - preserving current status');
-                        // UI状態のみ更新
-                        if (data.calibrated !== undefined) {
-                            updateUICalibrationStatus(data.calibrated);
+                        if (isDeviceBusy && !data.device_busy) {
+                            updateStatus('制御権が解放されました。ページをリロードします...');
+                            setTimeout(() => location.reload(), 1000);
+                            return;
                         }
+                        console.log('Ping successful - preserving current status');
+                        if (data.calibrated !== undefined) updateUICalibrationStatus(data.calibrated);
                     } else if (data.status && data.status !== 'ping_ok') {
                         updateStatus(data.status);
                     } else if (command !== 'joystick' && command !== 'ping') {
                         updateStatus(command + ' command sent, no specific status.');
                     }
                     
-                    // Update UI based on calibration status and motor enable status
                     if (data && (typeof data.calibrated !== 'undefined' || typeof data.motors_enabled !== 'undefined' || typeof data.stop_state !== 'undefined')) {
                         const isCalibrated = data.calibrated || false;
                         const motorsEnabled = data.motors_enabled || false;
-                        const stopState = data.stop_state || false; // ★追加: Stop状態フラグ
+                        const stopState = data.stop_state || false;
                         
-                        // ★修正: Stop状態を考慮したUI更新
                         if (stopState) {
-                            // Stop状態：ジョイスティック無効化、Startボタン有効化
-                            console.log('UI: Stop state detected - disabling joystick, enabling START button');
-                            updateUICalibrationStatus(false); // ジョイスティック無効化
-                            if (startButton) startButton.disabled = false; // Startボタン強制有効化
-                            if (stopButton) stopButton.disabled = true;   // Stopボタン無効化
-                        } else if (motorsEnabled && isCalibrated) {
-                            // 通常動作状態：すべて有効
-                            console.log('UI: Normal operation state - enabling all controls');
-                            updateUICalibrationStatus(true);
-                        } else if (isCalibrated) {
-                            // キャリブレーション済みだがモーター無効状態
-                            console.log('UI: Calibrated but motors disabled');
                             updateUICalibrationStatus(false);
+                            if (startButton) startButton.disabled = false;
+                            if (stopButton) stopButton.disabled = true;
+                        } else if (motorsEnabled && isCalibrated) {
+                            updateUICalibrationStatus(true);
                         } else {
-                            // 未キャリブレーション状態
-                            console.log('UI: Not calibrated state');
                             updateUICalibrationStatus(false);
                         }
                     } else if (data && typeof data.calibrated !== 'undefined') {
-                        // 従来の処理（互換性のため残す）
                         updateUICalibrationStatus(data.calibrated);
                     }
                 }).catch((error) => {
                     clearTimeout(timeoutId);
                     connectionState.retryCount++;
                     
-                    // Determine if we should retry
-                    const shouldRetry = retryAttempt < connectionState.maxRetries && 
-                                       (error.name === 'AbortError' || 
-                                        error.message.includes('NetworkError') || 
-                                        error.message.includes('Failed to fetch'));
+                    const shouldRetry = retryAttempt < connectionState.maxRetries;
                     
                     if (shouldRetry) {
-                        const retryDelay = Math.min(1000 * Math.pow(2, retryAttempt), 8000); // Exponential backoff, max 8s
-                        console.log(`Retrying command ${command} in ${retryDelay}ms (attempt ${retryAttempt + 2})`);
+                        isRetrying = true; // ★追加: 再試行開始
+                        const retryDelay = Math.min(1000 * Math.pow(2, retryAttempt), 8000);
+                        const msg = `サーバーとの接続が切れました。<br>${Math.round(retryDelay/1000)}秒後に再接続します... (試行 ${retryAttempt + 1}/${connectionState.maxRetries})`;
+                        showConnectionOverlay(msg);
                         
-                        updateStatus(`Connection error. Retrying in ${Math.round(retryDelay/1000)}s...`);
-                        
-                        setTimeout(() => {
-                            sendControlCommand(command, data, retryAttempt + 1);
-                        }, retryDelay);
-                        
-                        return; // Don't process error handling below
+                        setTimeout(() => sendControlCommand(command, data, retryAttempt + 1), retryDelay);
+                        return;
                     }
                     
-                    // Mark as offline after max retries
+                    isRetrying = false; // ★追加: 最終試行失敗時にリセット
                     connectionState.isOnline = false;
-                    
                     handleComponentError('Network', error, {command, data, retryAttempt});
                     
-                    // Enhanced error type detection
-                    let errorMessage = 'Unknown error occurred';
-                    if (error.name === 'AbortError') {
-                        errorMessage = `Request timeout (${timeoutDuration/1000}s) - connection unstable`;
-                    } else if (error.message.includes('NetworkError') || error.message.includes('Failed to fetch')) {
-                        errorMessage = 'Network connection lost - check Wi-Fi';
-                        // Queue non-joystick commands for later retry
-                        if (command !== 'joystick') {
-                            queueCommand(command, data);
-                        }
-                    } else {
-                        errorMessage = error.message;
-                    }
+                    let errorMessage = 'サーバーに接続できません。<br>Wi-Fiを確認し、ページを再読み込みしてください。';
+                    showConnectionOverlay(errorMessage);
                     
-                    updateStatus(`Error: ${errorMessage}`);
-                    
-                    // Special handling for joystick commands - continue trying
-                    if (command === 'joystick' && error.name !== 'AbortError') {
-                        setTimeout(() => {
-                            if (!connectionState.isOnline) {
-                                sendControlCommand(command, data, 0); // Reset retry count for joystick
-                            }
-                        }, 2000);
-                    }
-                    
-                    // Revert UI to safe state on persistent error
                     if (retryAttempt >= connectionState.maxRetries) {
                         updateUICalibrationStatus(false);
                     }
@@ -450,60 +423,39 @@ const char js_core[] PROGMEM = R"JS(
         function testServerConnection() {
             try {
                 console.log('Testing connection to server...');
-                // ★変更: 接続テスト中のステータス表示を控えめに
-                // updateStatus('Connecting to server...'); // コメントアウト
                 
-                // Use adaptive timeout based on connection state
                 const timeoutDuration = connectionState.isOnline ? 3000 : 8000;
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), timeoutDuration);
                 
                 fetch('/control', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ action: 'ping' }),
                     signal: controller.signal
                 })
                 .then(response => {
                     clearTimeout(timeoutId);
-                    console.log('Server response status:', response.status);
-                    if (response.ok) {
-                        return response.json();
-                    } else {
-                        throw new Error(`Server returned status ${response.status}`);
-                    }
-                })                .then(data => {
+                    if (response.ok) return response.json();
+                    throw new Error(`Server returned status ${response.status}`);
+                })
+                .then(data => {
                     console.log('Server connection successful:', data);
+                    hideConnectionOverlay(); // ★追加: 接続成功時にオーバーレイを隠す
                     
-                    // Update connection state
                     connectionState.isOnline = true;
                     connectionState.lastSuccessTime = Date.now();
                     connectionState.retryCount = 0;
                     
-                    // Process any queued commands
                     processCommandQueue();
                     
-                    // ★修正: ping応答時はステータス表示を上書きしない
                     if (data.ping_response) {
-                        // ping応答の場合、現在のステータスを保持してシステム状態のみ更新
                         console.log('Ping response received - preserving current status display');
-                        
-                        // UI状態の更新のみ（ステータステキストは変更しない）
-                        if (data.calibrated !== undefined) {
-                            updateUICalibrationStatus(data.calibrated);
-                        }
-                        
-                        // 必要に応じてコントロールの有効化
-                        if (data.calibrated && !data.device_busy) {
-                            enableAllControls();
-                        }
-                        
-                        return; // ステータス表示の更新をスキップ
+                        if (data.calibrated !== undefined) updateUICalibrationStatus(data.calibrated);
+                        if (data.calibrated && !data.device_busy) enableAllControls();
+                        return;
                     }
                     
-                    // 通常のコマンド応答時のUI更新（ping以外）
                     if (data.calibrated && data.motors_enabled) {
                         updateStatus('Connected. System ready. ESCs calibrated.');
                         updateUICalibrationStatus(true);
@@ -515,50 +467,18 @@ const char js_core[] PROGMEM = R"JS(
                         updateUICalibrationStatus(false);
                     }
                     
-                    // 接続成功時も START ボタンは有効に保つ
                     if (startButton && startButton.disabled && !data.motors_enabled) {
                         startButton.disabled = false;
-                        console.log('START button kept enabled for manual operation');
                     }
                 })
                 .catch(error => {
                     clearTimeout(timeoutId);
                     console.error('Connection test failed:', error);
-                    
-                    // エラー時の確実なフォールバック
-                    let errorMessage = 'Connection failed. ';
-                    if (error.name === 'AbortError') {
-                        errorMessage += 'Server timeout. ';
-                    } else if (error.message.includes('Failed to fetch')) {
-                        errorMessage += 'Network error. ';
-                    }
-                    errorMessage += 'Press START to try manual operation.';
-                    
-                    updateStatus(errorMessage);
-                    
-                    // エラー時の UI 状態設定
-                    updateUICalibrationStatus(false);
-                    
-                    // START ボタンを確実に有効化
-                    if (startButton) {
-                        startButton.disabled = false;
-                        console.log('START button enabled despite connection failure');
-                    }
-                    
-                    // ジョイスティックを半透明に（操作不可状態）
-                    if (joystickBase) {
-                        joystickBase.style.opacity = 0.5;
-                    }
+                    // ★ここではオーバーレイを表示しない。sendControlCommandのcatchで処理されるため
                 });
             } catch (error) {
                 console.error('testServerConnection error:', error);
                 handleComponentError('ConnectionTest', error);
-                  // 例外発生時の緊急フォールバック
-                updateStatus('Connection error. Press START to begin.');
-                if (startButton) {
-                    startButton.disabled = false;
-                    console.log('Emergency: START button enabled after exception');
-                }
             }
         }
         
