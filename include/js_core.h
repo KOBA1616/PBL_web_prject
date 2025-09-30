@@ -75,7 +75,7 @@ const char js_core[] PROGMEM = R"JS(
             isOnline: true,
             lastSuccessTime: Date.now(),
             retryCount: 0,
-            maxRetries: 5,
+            maxRetries: 3,
             baseTimeout: 5000,
             maxTimeout: 20000,
             isRetrying: false
@@ -167,7 +167,7 @@ const char js_core[] PROGMEM = R"JS(
                     
                     if (retryAttempt < connectionState.maxRetries) {
                         connectionState.isRetrying = true;
-                        const retryDelay = Math.min(1000 * Math.pow(2, retryAttempt), 8000);
+                        const retryDelay = 2000;
                         const msg = `Connection lost. Retrying in ${Math.round(retryDelay/1000)}s...`;
                         showConnectionOverlay(msg);
                         updateStatus('Connection lost. Retrying...');
