@@ -1,13 +1,9 @@
-#ifndef WEBSOCKET_MANAGER_H
-#define WEBSOCKET_MANAGER_H
+#ifndef WEBSOCKET_VERSION_WEBSOCKET_MANAGER_H
+#define WEBSOCKET_VERSION_WEBSOCKET_MANAGER_H
 
-#include <WebsocketsServer.h>
+#include <WebSocketsServer.h>
+#include <ArduinoJson.h>
 #include "MotorController.h"
-
-// Forward declaration for ArduinoJson
-namespace ArduinoJson {
-    class JsonDocument;
-}
 
 class WebSocketManager {
 public:
@@ -39,7 +35,7 @@ private:
     static const char* ACTION_STOP;
 
     // Member variables
-    WebsocketsServer websocketsServer_;
+    WebSocketsServer websocketsServer_;
     MotorController& motorController_;
     uint8_t controller_num_;
     bool controller_active_;
@@ -53,11 +49,11 @@ private:
     void handleTextMessage(uint8_t num, const uint8_t* payload, size_t length);
 
     // Command processing helpers
-    void handleControlAction(uint8_t num, const ArduinoJson::JsonDocument& doc);
+    void handleControlAction(uint8_t num, ArduinoJson::JsonObjectConst doc);
     bool checkControlPermission(uint8_t num);
 
     // Response helpers
-    void sendJsonResponse(uint8_t num, const ArduinoJson::JsonDocument& doc);
+    void sendJsonResponse(uint8_t num, ArduinoJson::JsonVariantConst doc);
     void sendErrorResponse(uint8_t num, const char* message);
     void sendStatusResponse(uint8_t num, const char* message);
 
@@ -65,4 +61,4 @@ private:
     void checkHeartbeat();
 };
 
-#endif // WEBSOCKET_MANAGER_H
+#endif // WEBSOCKET_VERSION_WEBSOCKET_MANAGER_H

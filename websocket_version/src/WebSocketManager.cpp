@@ -1,4 +1,4 @@
-#include "WebSocketManager.h"
+#include "../include/WebSocketManager.h"
 #include <ArduinoJson.h>
 #include <vector>
 
@@ -97,10 +97,10 @@ void WebSocketManager::handleTextMessage(uint8_t num, const uint8_t* payload, si
     }
 
     // For all other actions, handle them in a separate function
-    handleControlAction(num, doc);
+    handleControlAction(num, doc.as<JsonObjectConst>());
 }
 
-void WebSocketManager::handleControlAction(uint8_t num, const ArduinoJson::JsonDocument& doc) {
+void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectConst doc) {
     const char* action = doc[KEY_ACTION];
 
     // These actions require exclusive control
@@ -113,8 +113,8 @@ void WebSocketManager::handleControlAction(uint8_t num, const ArduinoJson::JsonD
 
     if (strcmp(action, ACTION_JOYSTICK) == 0) {
         if (doc.containsKey(KEY_X) && doc.containsKey(KEY_Y)) {
-            float joystick_x = doc[KEY_X];
-            float joystick_y = doc[KEY_Y];
+            float joystick_x = doc[KEY_X].as<float>();
+            float joystick_y = doc[KEY_Y].as<float>();
             float joystick_radius = doc.containsKey(KEY_MAX_D) ? doc[KEY_MAX_D].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
             motorController_.drive(joystick_x, joystick_y, joystick_radius);
         }
@@ -124,14 +124,14 @@ void WebSocketManager::handleControlAction(uint8_t num, const ArduinoJson::JsonD
         StaticJsonDocument<128> response_doc;
         response_doc[KEY_STATUS] = "キャリブレーション完了。操作可能です。";
         response_doc[KEY_CALIBRATED] = true;
-        sendJsonResponse(num, response_doc);
+        sendJsonResponse(num, response_doc.as<JsonVariantConst>());
     } else if (strcmp(action, ACTION_STOP) == 0) {
         Serial.println("[WSS] Received stop command.");
         motorController_.stopMotors();
         StaticJsonDocument<128> response_doc;
         response_doc[KEY_STATUS] = "モーターを停止しました。再開するにはSTARTを押してください。";
         response_doc[KEY_CALIBRATED] = false;
-        sendJsonResponse(num, response_doc);
+        sendJsonResponse(num, response_doc.as<JsonVariantConst>());
     }
 }
 
@@ -147,7 +147,7 @@ bool WebSocketManager::checkControlPermission(uint8_t num) {
     return true;
 }
 
-void WebSocketManager::sendJsonResponse(uint8_t num, const ArduinoJson::JsonDocument& doc) {
+void WebSocketManager::sendJsonResponse(uint8_t num, ArduinoJson::JsonVariantConst doc) {
     String response;
     serializeJson(doc, response);
     websocketsServer_.sendTXT(num, response);
@@ -156,13 +156,13 @@ void WebSocketManager::sendJsonResponse(uint8_t num, const ArduinoJson::JsonDocu
 void WebSocketManager::sendErrorResponse(uint8_t num, const char* message) {
     StaticJsonDocument<128> doc;
     doc[KEY_ERROR] = message;
-    sendJsonResponse(num, doc);
+    sendJsonResponse(num, doc.as<JsonVariantConst>());
 }
 
 void WebSocketManager::sendStatusResponse(uint8_t num, const char* message) {
     StaticJsonDocument<128> doc;
     doc[KEY_STATUS] = message;
-    sendJsonResponse(num, doc);
+    sendJsonResponse(num, doc.as<JsonVariantConst>());
 }
 
 void WebSocketManager::checkHeartbeat() {
@@ -170,18 +170,17 @@ void WebSocketManager::checkHeartbeat() {
     if (current_time - last_ping_time_ > PING_INTERVAL_MS) {
         last_ping_time_ = current_time;
 
-        std::vector<uint8_t> clients;
-        websocketsServer_.getClients(clients);
+        // WebSocketsServer にクライアント列挙APIはないため、last_pong_times_ から推測
+        for (uint8_t num = 0; num < WEBSOCKETS_SERVER_CLIENT_MAX; ++num) {
+            if (last_pong_times_[num] == 0) continue; // 未使用スロット
 
-        for (uint8_t num : clients) {
-            if (last_pong_times_[num] != 0 && (current_time - last_pong_times_[num] > PING_INTERVAL_MS + PONG_TIMEOUT_MS)) {
+            if ((current_time - last_pong_times_[num]) > (PING_INTERVAL_MS + PONG_TIMEOUT_MS)) {
                 Serial.printf("[WSS] Client #%u timed out. Disconnecting.\n", num);
                 websocketsServer_.disconnect(num);
-                // onWebSocketEvent will handle the rest of the cleanup
             } else {
                 StaticJsonDocument<32> ping_doc;
                 ping_doc[KEY_ACTION] = ACTION_PING;
-                sendJsonResponse(num, ping_doc);
+                sendJsonResponse(num, ping_doc.as<JsonVariantConst>());
             }
         }
     }

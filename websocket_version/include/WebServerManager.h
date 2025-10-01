@@ -1,5 +1,5 @@
-#ifndef WEBSERVER_MANAGER_H
-#define WEBSERVER_MANAGER_H
+#ifndef WEBSOCKET_VERSION_WEBSERVER_MANAGER_H
+#define WEBSOCKET_VERSION_WEBSERVER_MANAGER_H
 
 #include <WebServer.h>
 #include "WebContentManager.h"
@@ -19,4 +19,4 @@ private:
     void handleNotFound();
 };
 
-#endif // WEBSERVER_MANAGER_H
+#endif // WEBSOCKET_VERSION_WEBSERVER_MANAGER_H

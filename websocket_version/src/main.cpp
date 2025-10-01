@@ -1,9 +1,9 @@
 // File: main.cpp (WebSocket Version)
 #include <Arduino.h>
 #include <WiFi.h>
-#include "MotorController.h"
-#include "WebServerManager.h"
-#include "WebSocketManager.h" // ★追加
+#include "../include/MotorController.h"
+#include "../include/WebServerManager.h"
+#include "../include/WebSocketManager.h" // 明示的に webscoket_version のヘッダを参照
 
 const char *AP_SSID = "PBL_server_ws"; // Use a different SSID for the WS version
 const char *AP_PASSWORD = "PBL_pass";
@@ -17,8 +17,8 @@ const int LED_PIN = LED_BUILTIN;
 
 // Create instances of all our classes
 MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN);
-WebServerManager webServerManager; // ★修正: No longer takes motorController
-WebSocketManager webSocketManager(motorController); // ★追加
+WebServerManager webServerManager; // websocket_version の定義を使用
+WebSocketManager webSocketManager(motorController);
 
 void setup() {
     Serial.begin(115200);
