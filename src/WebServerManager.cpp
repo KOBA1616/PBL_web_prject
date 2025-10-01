@@ -1,4 +1,4 @@
-#include "../include/WebServerManager.h"
+#include "WebServerManager.h"
 
 WebServerManager::WebServerManager() : server_(80) {
 }

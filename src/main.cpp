@@ -1,9 +1,9 @@
 // File: main.cpp (WebSocket Version)
 #include <Arduino.h>
 #include <WiFi.h>
-#include "../include/MotorController.h"
-#include "../include/WebServerManager.h"
-#include "../include/WebSocketManager.h" // 明示的に webscoket_version のヘッダを参照
+#include "MotorController.h"
+#include "WebServerManager.h"
+#include "WebSocketManager.h"
 
 const char *AP_SSID = "PBL_server_ws"; // Use a different SSID for the WS version
 const char *AP_PASSWORD = "PBL_pass";
