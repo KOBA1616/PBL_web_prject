@@ -10,6 +10,8 @@ const char* WebSocketManager::KEY_X = "x";
 const char* WebSocketManager::KEY_Y = "y";
 const char* WebSocketManager::KEY_MAX_D = "max_d";
 const char* WebSocketManager::KEY_CALIBRATED = "calibrated";
+const char* WebSocketManager::KEY_MOTOR_STATE = "motor_state";
+const char* WebSocketManager::KEY_MOTOR_STATE_STR = "motor_state_str";
 const char* WebSocketManager::ACTION_PING = "ping";
 const char* WebSocketManager::ACTION_PONG = "pong";
 const char* WebSocketManager::ACTION_JOYSTICK = "joystick";
@@ -21,7 +23,11 @@ WebSocketManager::WebSocketManager(MotorController& motorController)
       motorController_(motorController),
       controller_num_(NO_CONTROLLER),
       controller_active_(false),
-      last_ping_time_(0) {
+      last_ping_time_(0),
+      connection_status_(ConnectionStatus::DISCONNECTED),
+      reconnection_attempts_(0),
+      last_reconnection_time_(0)
+{
     for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; ++i) {
         last_pong_times_[i] = 0;
     }
@@ -38,6 +44,31 @@ void WebSocketManager::begin() {
 void WebSocketManager::loop() {
     websocketsServer_.loop();
     checkHeartbeat();
+
+    if (connection_status_ == ConnectionStatus::RECONNECTING) {
+        unsigned long current_time = millis();
+        if (current_time - last_reconnection_time_ > RECONNECT_INTERVAL_MS) {
+            if (reconnection_attempts_ < MAX_RECONNECT_ATTEMPTS) {
+                reconnection_attempts_++;
+                last_reconnection_time_ = current_time;
+
+                char buffer[64];
+                snprintf(buffer, sizeof(buffer), "通信ロスト。再接続試行中... (%d/%d)", reconnection_attempts_, MAX_RECONNECT_ATTEMPTS);
+                Serial.printf("[WSS] %s\n", buffer);
+                broadcastStatusResponse(buffer);
+
+            } else {
+                Serial.println("[WSS] Reconnection failed after multiple attempts. Triggering emergency stop.");
+                broadcastStatusResponse("再接続に失敗しました。緊急停止します。");
+                connection_status_ = ConnectionStatus::DISCONNECTED;
+                motorController_.setMotorState(MotorState::EMERGENCY_STOP);
+            }
+        }
+    }
+}
+
+ConnectionStatus WebSocketManager::getConnectionStatus() {
+    return connection_status_;
 }
 
 void WebSocketManager::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
@@ -61,17 +92,55 @@ void WebSocketManager::handleClientConnected(uint8_t num) {
     IPAddress ip = websocketsServer_.remoteIP(num);
     Serial.printf("[WSS] Client #%u connected from %s\n", num, ip.toString().c_str());
     last_pong_times_[num] = millis();
-    sendStatusResponse(num, "サーバーに接続しました");
+
+    const char* statusMessage;
+    if (connection_status_ == ConnectionStatus::RECONNECTING) {
+        Serial.println("[WSS] Reconnected successfully.");
+        motorController_.setMotorState(MotorState::RUNNING); // Restore full motor control
+        statusMessage = "再接続に成功しました。";
+    } else {
+        statusMessage = "サーバーに接続しました。";
+    }
+
+    connection_status_ = ConnectionStatus::CONNECTED;
+    reconnection_attempts_ = 0; // Reset counter on any new connection
+
+    // Send the full system status to everyone
+    broadcastSystemStatus(statusMessage);
 }
 
 void WebSocketManager::handleClientDisconnected(uint8_t num) {
     Serial.printf("[WSS] Client #%u disconnected.\n", num);
     last_pong_times_[num] = 0;
+
     if (controller_active_ && num == controller_num_) {
-        Serial.println("[WSS] Controller has disconnected. Stopping motors and releasing control.");
-        motorController_.stopMotors();
+        Serial.println("[WSS] Controller has disconnected. Attempting to reconnect...");
+        connection_status_ = ConnectionStatus::RECONNECTING;
+        reconnection_attempts_ = 1; // Start with attempt #1
+        last_reconnection_time_ = millis();
+
+        motorController_.setMotorState(MotorState::REDUCED_POWER); // Switch to reduced power
+
+        // Release control so the same or a new client can take over
         controller_active_ = false;
         controller_num_ = NO_CONTROLLER;
+
+        // Note: We don't send a message here as the client is gone.
+    } else {
+        // If a non-controlling client disconnects, we don't need to do anything special.
+        // If this was the last client, the status will naturally become DISCONNECTED
+        // if no one else is connected, but we'll check that in the heartbeat.
+        bool is_any_client_connected = false;
+        for(int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
+            if (websocketsServer_.remoteIP(i) != (uint32_t)0) {
+                is_any_client_connected = true;
+                break;
+            }
+        }
+        if (!is_any_client_connected) {
+            connection_status_ = ConnectionStatus::DISCONNECTED;
+            Serial.println("[WSS] Last client disconnected. Status is now DISCONNECTED.");
+        }
     }
 }
 
@@ -103,7 +172,7 @@ void WebSocketManager::handleTextMessage(uint8_t num, const uint8_t* payload, si
 void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectConst doc) {
     const char* action = doc[KEY_ACTION];
 
-    // These actions require exclusive control
+    // Exclusive control check
     if (strcmp(action, ACTION_JOYSTICK) == 0 || strcmp(action, ACTION_START) == 0 || strcmp(action, ACTION_STOP) == 0) {
         if (!checkControlPermission(num)) {
             sendErrorResponse(num, "他のコントローラーが使用中です。");
@@ -112,26 +181,21 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
     }
 
     if (strcmp(action, ACTION_JOYSTICK) == 0) {
-        if (doc.containsKey(KEY_X) && doc.containsKey(KEY_Y)) {
+        if (motorController_.getMotorState() != MotorState::EMERGENCY_STOP) {
             float joystick_x = doc[KEY_X].as<float>();
             float joystick_y = doc[KEY_Y].as<float>();
             float joystick_radius = doc.containsKey(KEY_MAX_D) ? doc[KEY_MAX_D].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
             motorController_.drive(joystick_x, joystick_y, joystick_radius);
         }
     } else if (strcmp(action, ACTION_START) == 0) {
-        Serial.println("[WSS] Received start command.");
+        Serial.println("[WSS] Received start command. Resetting and calibrating...");
+        motorController_.reset();
         motorController_.calibrateESCs();
-        StaticJsonDocument<128> response_doc;
-        response_doc[KEY_STATUS] = "キャリブレーション完了。操作可能です。";
-        response_doc[KEY_CALIBRATED] = true;
-        sendJsonResponse(num, response_doc.as<JsonVariantConst>());
+        broadcastSystemStatus("キャリブレーション完了。操作可能です。");
     } else if (strcmp(action, ACTION_STOP) == 0) {
-        Serial.println("[WSS] Received stop command.");
-        motorController_.stopMotors();
-        StaticJsonDocument<128> response_doc;
-        response_doc[KEY_STATUS] = "モーターを停止しました。再開するにはSTARTを押してください。";
-        response_doc[KEY_CALIBRATED] = false;
-        sendJsonResponse(num, response_doc.as<JsonVariantConst>());
+        Serial.println("[WSS] Received emergency stop command.");
+        motorController_.emergencyStop();
+        broadcastSystemStatus("緊急停止しました。再開するにはSTARTを押してください。");
     }
 }
 
@@ -163,6 +227,40 @@ void WebSocketManager::sendStatusResponse(uint8_t num, const char* message) {
     StaticJsonDocument<128> doc;
     doc[KEY_STATUS] = message;
     sendJsonResponse(num, doc.as<JsonVariantConst>());
+}
+
+void WebSocketManager::broadcastJsonResponse(ArduinoJson::JsonVariantConst doc) {
+    String response;
+    serializeJson(doc, response);
+    websocketsServer_.broadcastTXT(response);
+}
+
+void WebSocketManager::broadcastStatusResponse(const char* message) {
+    StaticJsonDocument<128> doc;
+    doc[KEY_STATUS] = message;
+    broadcastJsonResponse(doc.as<JsonVariantConst>());
+}
+
+// Helper to convert motor state to a string
+const char* motorStateToString(MotorState state) {
+    switch (state) {
+        case MotorState::STOPPED: return "停止中";
+        case MotorState::RUNNING: return "運転中";
+        case MotorState::REDUCED_POWER: return "低出力運転中 (再接続待機)";
+        case MotorState::EMERGENCY_STOP: return "緊急停止中";
+        default: return "不明";
+    }
+}
+
+// Broadcasts a detailed system status to all clients
+void WebSocketManager::broadcastSystemStatus(const char* message) {
+    StaticJsonDocument<256> doc;
+    MotorState state = motorController_.getMotorState();
+    doc[KEY_STATUS] = message;
+    doc[KEY_CALIBRATED] = motorController_.isCalibrated();
+    doc[KEY_MOTOR_STATE] = static_cast<int>(state);
+    doc[KEY_MOTOR_STATE_STR] = motorStateToString(state);
+    broadcastJsonResponse(doc.as<JsonVariantConst>());
 }
 
 void WebSocketManager::checkHeartbeat() {

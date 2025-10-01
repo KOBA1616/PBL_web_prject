@@ -4,6 +4,13 @@
 #include <Arduino.h>
 #include <Servo.h>
 
+enum class MotorState {
+    STOPPED,
+    RUNNING,
+    REDUCED_POWER, // For reconnecting
+    EMERGENCY_STOP
+};
+
 // Default ESC Pulse definitions
 const uint16_t DEFAULT_ESC_PULSE_STOP_US = 1100;  // 停止時は1100μs
 const uint16_t DEFAULT_ESC_PULSE_NEUTRAL_US = 1500; // ニュートラル位置は1500μs
@@ -15,7 +22,7 @@ const uint16_t REVERSE_SIGNAL_OFF_US = 1100;
 const uint16_t REVERSE_SIGNAL_ON_US = 1940;
 const float DEFAULT_MAX_JOYSTICK_DISPLACEMENT = 82.5; // (135 - 52.5)
 const uint16_t PULSE_SMOOTHING_STEP = 3; // Max change in pulse width per update cycle (reduced for smoother motion)
-static const unsigned long COMMAND_TIMEOUT_MS = 3000; // Timeout for command reception (increased to 3 seconds)
+static const unsigned long COMMAND_TIMEOUT_MS = 2000; // Timeout for command reception (reduced for faster reconnect logic)
 static const unsigned long ZERO_SIGNAL_IGNORE_MS = 50; // Ignore zero signals for this duration during operation (reduced for faster response)
 
 class MotorController {
@@ -26,12 +33,16 @@ public:
     void calibrateESCs(uint16_t max_pulse = DEFAULT_ESC_PULSE_FORWARD_HIGH_US,
                        uint16_t min_pulse = DEFAULT_ESC_PULSE_REVERSE_HIGH_US,
                        uint16_t neutral_pulse = DEFAULT_ESC_PULSE_STOP_US);
-    void drive(float joystick_x, float joystick_y, float joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT);    void stopMotors();
-    // void setRawPulse(int left_pulse, bool left_dir, int right_pulse, bool right_dir); // ★削除: 競合の原因となるため無効化
-    bool isCalibrated(); // New method to check calibration status
-    bool canRunMotors(); // New method to check if motors can run
+    void drive(float joystick_x, float joystick_y, float joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT);
+    void stopMotors();
+    void emergencyStop(); // New method for explicit emergency stop
+    void reset();         // New method to reset all states
     void update(); // New method for smoothing
-    void setCanRunMotors(bool can_run); // ★ 追加: モーター駆動許可フラグ設定メソッド
+
+    // State management
+    bool isCalibrated();
+    MotorState getMotorState();
+    void setMotorState(MotorState new_state);
 
 private:
     Servo leftMotor_;
@@ -41,13 +52,15 @@ private:
     int left_motor_pin_;
     int left_motor_reverse_pin_;
     int right_motor_pin_;
-    int right_motor_reverse_pin_;    bool calibrated_ = false; // New flag for calibration status
-    bool can_run_motors_ = false; // ★ 追加: モーター駆動許可フラグ
+    int right_motor_reverse_pin_;
+
+    // State variables
+    MotorState motor_state_;
+    bool calibrated_ = false; // New flag for calibration status
     bool pulse_signals_started_ = false; // ★ 追加: パルス信号開始フラグ
     unsigned long lastCommandTime_; // Last time a command was received
     unsigned long lastNonZeroCommandTime_; // Last time a non-zero command was received
     bool isMotorActive_; // Flag to track if motors are actively running
-    bool needs_zero_command_reset_; // Flag to require a zero command after timeout for safety
     uint16_t currentLeftPulse_;
     uint16_t currentRightPulse_;
     uint16_t targetLeftPulse_;

@@ -5,18 +5,27 @@
 #include <ArduinoJson.h>
 #include "MotorController.h"
 
+enum class ConnectionStatus {
+    DISCONNECTED,
+    CONNECTED,
+    RECONNECTING
+};
+
 class WebSocketManager {
 public:
     WebSocketManager(MotorController& motorController);
     void begin();
     void loop();
+    ConnectionStatus getConnectionStatus();
 
 private:
     // Constants
     static const uint16_t WEBSOCKET_PORT = 81;
     static const uint8_t NO_CONTROLLER = 255;
-    static const unsigned long PING_INTERVAL_MS = 10000;
-    static const unsigned long PONG_TIMEOUT_MS = 5000;
+    static const unsigned long PING_INTERVAL_MS = 5000; // Reduced for faster timeout detection
+    static const unsigned long PONG_TIMEOUT_MS = 2000;  // Reduced for faster timeout detection
+    static const int MAX_RECONNECT_ATTEMPTS = 3;
+    static const unsigned long RECONNECT_INTERVAL_MS = 2000;
 
     // JSON Keys
     static const char* KEY_ACTION;
@@ -26,6 +35,8 @@ private:
     static const char* KEY_Y;
     static const char* KEY_MAX_D;
     static const char* KEY_CALIBRATED;
+    static const char* KEY_MOTOR_STATE;
+    static const char* KEY_MOTOR_STATE_STR;
 
     // JSON Action Values
     static const char* ACTION_PING;
@@ -42,6 +53,11 @@ private:
     unsigned long last_ping_time_;
     unsigned long last_pong_times_[WEBSOCKETS_SERVER_CLIENT_MAX];
 
+    // State variables
+    ConnectionStatus connection_status_;
+    int reconnection_attempts_;
+    unsigned long last_reconnection_time_;
+
     // Event handlers
     void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length);
     void handleClientConnected(uint8_t num);
@@ -56,6 +72,9 @@ private:
     void sendJsonResponse(uint8_t num, ArduinoJson::JsonVariantConst doc);
     void sendErrorResponse(uint8_t num, const char* message);
     void sendStatusResponse(uint8_t num, const char* message);
+    void broadcastJsonResponse(ArduinoJson::JsonVariantConst doc);
+    void broadcastStatusResponse(const char* message);
+    void broadcastSystemStatus(const char* message);
 
     // Heartbeat
     void checkHeartbeat();
