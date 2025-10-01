@@ -13,7 +13,11 @@ const int LEFT_MOTOR_PIN = 0;
 const int LEFT_MOTOR_reverse_PIN = 1;
 const int RIGHT_MOTOR_PIN = 3;
 const int RIGHT_MOTOR_reverse_PIN = 4;
-const int LED_PIN = LED_BUILTIN;
+
+// LED pin definitions
+const int LED_WHITE_COMM_PIN = 5;    // Communication status LED
+const int LED_WHITE_MOTOR_PIN = 8;   // Motor status LED
+const int LED_RED_EMERGENCY_PIN = 9; // Emergency stop LED
 
 // Create instances of all our classes
 MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN);
@@ -25,8 +29,15 @@ void setup() {
     while (!Serial && millis() < 5000); // Wait for serial
     Serial.println("Booting WebSocket Version...");
 
-    pinMode(LED_PIN, OUTPUT);
-    digitalWrite(LED_PIN, HIGH); // LED on during setup
+    // Initialize LED pins
+    pinMode(LED_WHITE_COMM_PIN, OUTPUT);
+    pinMode(LED_WHITE_MOTOR_PIN, OUTPUT);
+    pinMode(LED_RED_EMERGENCY_PIN, OUTPUT);
+
+    // Turn off all LEDs initially
+    digitalWrite(LED_WHITE_COMM_PIN, LOW);
+    digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
+    digitalWrite(LED_RED_EMERGENCY_PIN, LOW);
 
     motorController.attach();
 
@@ -45,17 +56,70 @@ void setup() {
         webServerManager.begin(); // For serving HTML/CSS/JS
         webSocketManager.begin(); // For control commands
 
-        digitalWrite(LED_PIN, LOW); // LED off to indicate setup complete
+        // LEDs are already off, so nothing more to do here for success.
     } else {
         Serial.println("AP setup failed!");
-        // Blink LED to indicate fatal error
+        // Blink RED LED to indicate fatal error
         while (true) {
-            digitalWrite(LED_PIN, !digitalRead(LED_PIN));
+            digitalWrite(LED_RED_EMERGENCY_PIN, !digitalRead(LED_RED_EMERGENCY_PIN));
             delay(200);
         }
     }
     Serial.println("Setup complete.");
 }
+
+// Forward declaration of the enums from the other files
+enum class ConnectionStatus;
+enum class MotorState;
+
+void updateLedStatus() {
+    unsigned long current_time = millis();
+
+    // Define different blink patterns
+    bool slow_blink_state = (current_time / 500) % 2; // 500ms interval
+    bool fast_blink_state = (current_time / 150) % 2; // 150ms interval
+
+    // Get current states
+    ConnectionStatus conn_status = webSocketManager.getConnectionStatus();
+    MotorState motor_state = motorController.getMotorState();
+
+    // --- Red LED: Highest Priority ---
+    if (motor_state == MotorState::EMERGENCY_STOP) {
+        digitalWrite(LED_RED_EMERGENCY_PIN, HIGH);
+        digitalWrite(LED_WHITE_COMM_PIN, LOW);
+        digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
+        return; // Emergency stop overrides all other statuses
+    } else {
+        digitalWrite(LED_RED_EMERGENCY_PIN, LOW);
+    }
+
+    // --- White LED 1: Communication Status ---
+    switch (conn_status) {
+        case ConnectionStatus::CONNECTED:
+            digitalWrite(LED_WHITE_COMM_PIN, HIGH);
+            break;
+        case ConnectionStatus::RECONNECTING:
+            digitalWrite(LED_WHITE_COMM_PIN, fast_blink_state);
+            break;
+        case ConnectionStatus::DISCONNECTED:
+        default:
+            digitalWrite(LED_WHITE_COMM_PIN, slow_blink_state);
+            break;
+    }
+
+    // --- White LED 2: Motor Status ---
+    switch (motor_state) {
+        case MotorState::RUNNING:
+            digitalWrite(LED_WHITE_MOTOR_PIN, HIGH);
+            break;
+        case MotorState::STOPPED:
+        case MotorState::REDUCED_POWER:
+        default:
+            digitalWrite(LED_WHITE_MOTOR_PIN, slow_blink_state);
+            break;
+    }
+}
+
 
 void loop() {
     // Loop both managers
@@ -65,5 +129,6 @@ void loop() {
     // Motor update must still be called
     motorController.update();
 
-    // Add LED status logic if desired...
+    // Update LED status logic
+    updateLedStatus();
 }
