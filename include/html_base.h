@@ -37,16 +37,19 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
             <svg id="joystick-svg" width="100%" height="100%" viewBox="0 0 200 200">
                 <!--
                   ジョイスティックの操作エリアの背景です。
-                  灰色: 前後移動（斜め移動を含む）
-                  緑色: その場旋回
-                  右旋回: -22.5°から22.5° / 左旋回: 157.5°から202.5°
+                  灰色(#E0E0E0): 前後移動
+                  緑色(#90EE90): その場旋回
+                  旋回エリアは左右±15°、半径70%以上の領域です。
                 -->
-                <!-- Movement sectors (gray) -->
-                <path id="joystick-forward" d="M100,100 L7.61,138.27 A100,100 0 0,0 192.39,138.27 Z" fill="gray"/>
-                <path id="joystick-backward" d="M100,100 L192.39,61.73 A100,100 0 0,0 7.61,61.73 Z" fill="gray"/>
-                <!-- Turning sectors (green) -->
-                <path id="joystick-right" d="M100,100 L192.39,138.27 A100,100 0 0,0 192.39,61.73 Z" fill="green"/>
-                <path id="joystick-left" d="M100,100 L7.61,61.73 A100,100 0 0,0 7.61,138.27 Z" fill="green"/>
+                <!-- Base area (light gray) -->
+                <circle cx="100" cy="100" r="100" fill="#E0E0E0"/>
+
+                <!-- Turning zones (green) -->
+                <path d="M 196.6,74.1 A 100,100 0 0,1 196.6,125.9 L 167.6,118.1 A 70,70 0 0,0 167.6,81.9 Z" fill="#90EE90"/>
+                <path d="M 3.4,125.9 A 100,100 0 0,1 3.4,74.1 L 32.4,81.9 A 70,70 0 0,0 32.4,118.1 Z" fill="#90EE90"/>
+
+                <!-- Center area (dark gray) -->
+                <circle cx="100" cy="100" r="70" fill="#888888"/>
             </svg>
             <div id="joystick-handle"></div>
         </div>

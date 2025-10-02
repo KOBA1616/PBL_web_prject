@@ -99,7 +99,7 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
     Serial.println("[MOTOR] ESC calibration sequence complete.");
     calibrated_ = true;
     setMotorState(MotorState::STOPPED);
-    setLedMode(LedMode::ON); // Solid ON after calibration is complete
+    setLedMode(LedMode::BLINK_SLOW); // Blink after calibration to indicate ready but stopped
 }
 
 // Drive motors based on joystick input
@@ -110,10 +110,7 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         return; // Do not drive in emergency stop or if not calibrated
     }
 
-    // In stopped state, a non-zero command will start the motors
-    if (motor_state_ == MotorState::STOPPED && (abs(joystick_x) > 0.1 || abs(joystick_y) > 0.1)) {
-        setMotorState(MotorState::RUNNING);
-    }
+    // Motor state is now controlled by START/STOP buttons, not joystick movement.
 
     // Determine power multiplier based on state
     float power_multiplier = 1.0;
@@ -139,12 +136,12 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         float angle_rad = atan2(joystick_y, joystick_x);
         float angle_deg = angle_rad * 180.0 / PI; // Convert radians to degrees
 
-        // Right turn zone: -22.5 to 22.5 degrees
-        if (angle_deg > -22.5 && angle_deg < 22.5) {
+        // Right turn zone: -15 to 15 degrees
+        if (angle_deg > -15 && angle_deg < 15) {
             is_spot_turn = true;
         }
-        // Left turn zone: 157.5 to 202.5 degrees (or abs(angle) > 157.5)
-        else if (abs(angle_deg) > 157.5) {
+        // Left turn zone: 165 to 195 degrees (or abs(angle) > 165)
+        else if (abs(angle_deg) > 165) {
             is_spot_turn = true;
         }
     }
