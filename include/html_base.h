@@ -39,14 +39,14 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
                   ジョイスティックの操作エリアの背景です。
                   灰色: 前後移動（斜め移動を含む）
                   緑色: その場旋回
-                  右旋回: -15°から15° / 左旋回: 165°から195°
+                  右旋回: -22.5°から22.5° / 左旋回: 157.5°から202.5°
                 -->
                 <!-- Movement sectors (gray) -->
-                <path id="joystick-forward" d="M100,100 L196.59,125.88 A100,100 0 0,0 3.41,125.88 Z" fill="gray"/>
-                <path id="joystick-backward" d="M100,100 L3.41,74.12 A100,100 0 0,0 196.59,74.12 Z" fill="gray"/>
+                <path id="joystick-forward" d="M100,100 L7.61,138.27 A100,100 0 0,0 192.39,138.27 Z" fill="gray"/>
+                <path id="joystick-backward" d="M100,100 L192.39,61.73 A100,100 0 0,0 7.61,61.73 Z" fill="gray"/>
                 <!-- Turning sectors (green) -->
-                <path id="joystick-right" d="M100,100 L196.59,74.12 A100,100 0 0,0 196.59,125.88 Z" fill="green"/>
-                <path id="joystick-left" d="M100,100 L3.41,125.88 A100,100 0 0,0 3.41,74.12 Z" fill="green"/>
+                <path id="joystick-right" d="M100,100 L192.39,138.27 A100,100 0 0,0 192.39,61.73 Z" fill="green"/>
+                <path id="joystick-left" d="M100,100 L7.61,61.73 A100,100 0 0,0 7.61,138.27 Z" fill="green"/>
             </svg>
             <div id="joystick-handle"></div>
         </div>

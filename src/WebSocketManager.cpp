@@ -90,8 +90,13 @@ void WebSocketManager::handleClientDisconnected(uint8_t num) {
     last_pong_times_[num] = 0;
 
     if (controller_active_ && num == controller_num_) {
-        Serial.println("[WSS] Controller has disconnected. Stopping motors.");
-        motorController_.stopMotors(); // Treat disconnect as a full stop.
+        // The original requirement was to E-STOP after 3 failed reconnects.
+        // However, the server cannot track client-side reconnection attempts.
+        // Therefore, the safest implementation is to treat any unexpected
+        // controller disconnection as an immediate emergency stop.
+        Serial.println("[WSS] Controller has disconnected. Engaging E-STOP.");
+        motorController_.emergencyStop(); // Treat disconnect as an E-STOP.
+        broadcastSystemStatus("コントローラーの接続が切れ、緊急停止しました。");
 
         // Release control so a new client can take over
         controller_active_ = false;

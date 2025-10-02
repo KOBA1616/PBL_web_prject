@@ -139,12 +139,12 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
         float angle_rad = atan2(joystick_y, joystick_x);
         float angle_deg = angle_rad * 180.0 / PI; // Convert radians to degrees
 
-        // Right turn zone: -15 to 15 degrees
-        if (angle_deg > -15 && angle_deg < 15) {
+        // Right turn zone: -22.5 to 22.5 degrees
+        if (angle_deg > -22.5 && angle_deg < 22.5) {
             is_spot_turn = true;
         }
-        // Left turn zone: 165 to 195 degrees (or abs(angle) > 165)
-        else if (abs(angle_deg) > 165) {
+        // Left turn zone: 157.5 to 202.5 degrees (or abs(angle) > 157.5)
+        else if (abs(angle_deg) > 157.5) {
             is_spot_turn = true;
         }
     }
