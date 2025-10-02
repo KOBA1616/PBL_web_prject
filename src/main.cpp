@@ -114,14 +114,13 @@ void updateLedStatus() {
     // --- Red LED: Highest Priority ---
     if (motor_state == MotorState::EMERGENCY_STOP) {
         digitalWrite(LED_RED_EMERGENCY_PIN, HIGH);
-        digitalWrite(LED_WHITE_COMM_PIN, LOW);
-        digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
-        return; // Emergency stop overrides all other statuses
+        // Do not return; allow other LEDs to be updated.
     } else {
         digitalWrite(LED_RED_EMERGENCY_PIN, LOW);
     }
 
-    // --- White LED 1: Communication Status ---
+    // --- White LED 1: Communication Status (only if not in E-STOP) ---
+    // The comm LED should reflect the *actual* connection status, even in E-STOP.
     switch (conn_status) {
         case ConnectionStatus::CONNECTED:
             digitalWrite(LED_WHITE_COMM_PIN, HIGH);

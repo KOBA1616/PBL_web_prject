@@ -130,6 +130,13 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     float forward_power = -norm_y;
     float turn_power = norm_x;
 
+    // Spot Turn Logic: If turning is dominant, cancel forward/backward movement.
+    // This creates a "dead zone" for diagonal movement, making spot turns easier.
+    const float SPOT_TURN_THRESHOLD = 0.85; // 85% of joystick range
+    if (abs(norm_x) > SPOT_TURN_THRESHOLD && abs(norm_y) < (1.0 - SPOT_TURN_THRESHOLD)) {
+        forward_power = 0; // Force a pure spot turn
+    }
+
     float left_power = constrain(forward_power - turn_power, -1.0, 1.0);
     float right_power = constrain(forward_power + turn_power, -1.0, 1.0);
 
@@ -166,6 +173,16 @@ void MotorController::emergencyStop() {
     physical_emergency_stop_latched_ = true; // Latch the physical E-STOP state.
     setMotorState(MotorState::EMERGENCY_STOP);
     Serial.println("[MOTOR] Emergency stop sequence initiated.");
+}
+
+// Clear emergency stop state without recalibrating
+void MotorController::clearEmergencyStop() {
+    if (motor_state_ == MotorState::EMERGENCY_STOP) {
+        physical_emergency_stop_latched_ = false;
+        setMotorState(MotorState::STOPPED);
+        setLedMode(LedMode::BLINK_SLOW); // Go to blinking stop state
+        Serial.println("[MOTOR] Emergency stop cleared. Motors are stopped.");
+    }
 }
 
 // Update loop for smoothing and state checks

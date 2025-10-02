@@ -100,6 +100,10 @@ void WebSocketManager::handleClientConnected(uint8_t num) {
         statusMessage = "再接続に成功しました。";
     } else {
         statusMessage = "サーバーに接続しました。";
+        // If this is the first connection and we are not calibrated, start blinking the motor LED.
+        if (!motorController_.isCalibrated()) {
+            motorController_.setLedMode(LedMode::BLINK_SLOW);
+        }
     }
 
     connection_status_ = ConnectionStatus::CONNECTED;
@@ -192,25 +196,23 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         motorController_.stopMotors(); // Normal stop, not emergency
         broadcastSystemStatus("モーターは停止しました。再開するにはSTARTを押してください。");
     } else if (strcmp(action, ACTION_START) == 0) {
-        // If the motor is in an emergency state (e.g., from physical button), reset and recalibrate.
+        // Case 1: Emergency stop is active. Clear it without recalibrating.
         if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
-            Serial.println("[WSS] Start received to clear E-STOP. Resetting and recalibrating...");
-            broadcastStatusResponse("キャリブレーション中です…");
-            motorController_.reset(); // This clears the latched E-STOP state.
-            motorController_.calibrateESCs();
-            broadcastSystemStatus("緊急停止を解除し、再キャリブレーションしました。");
+            Serial.println("[WSS] Start received to clear E-STOP.");
+            motorController_.clearEmergencyStop();
+            broadcastSystemStatus("緊急停止を解除しました。再度STARTを押して操作を再開してください。");
         }
-        // If this is the first run (not calibrated yet), perform initial calibration.
+        // Case 2: Not yet calibrated (first run). Perform initial calibration.
         else if (!motorController_.isCalibrated()) {
             Serial.println("[WSS] Start received for initial calibration.");
             broadcastStatusResponse("キャリブレーション中です…");
-            motorController_.calibrateESCs();
+            motorController_.calibrateESCs(); // This also sets the LED to solid ON.
             broadcastSystemStatus("キャリブレーション完了。操作可能です。");
         }
-        // Otherwise, just resume from a normal stop.
+        // Case 3: Calibrated and stopped. Resume operation.
         else {
             Serial.println("[WSS] Start received to resume operation.");
-            motorController_.resume(); // This sets state to RUNNING and LED to ON
+            motorController_.resume(); // This sets state to RUNNING and LED to ON.
             broadcastSystemStatus("操作を再開しました。");
         }
     }

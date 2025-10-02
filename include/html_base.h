@@ -35,16 +35,21 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
     <div class="controls" id="joystick-container">
         <div id="joystick-base">
             <svg id="joystick-svg" width="100%" height="100%" viewBox="0 0 200 200">
-                <circle cx="100" cy="100" r="100" fill="#cccccc"/>
-                <path id="joystick-forward" d="M100,100 L40,40 A80,80 0 0,1 160,40 Z" fill="gray"/>
-                <path id="joystick-backward" d="M100,100 L40,160 A80,80 0 0,0 160,160 Z" fill="gray"/>
-                <path id="joystick-left" d="M100,100 L40,40 A80,80 0 0,0 40,160 Z" fill="green"/>
-                <path id="joystick-right" d="M100,100 L160,40 A80,80 0 0,1 160,160 Z" fill="green"/>
+                <!--
+                  ジョイスティックの操作エリアの背景です。
+                  灰色: 前後移動 / 緑色: 旋回
+                  その場旋回は、ジョイスティックを左右の端（緑色のエリア）まで大きく倒し、
+                  上下の動きを小さくすることで作動します (純粋な旋回運動になります)。
+                  それ以外の場合は、斜め移動として扱われます。
+                -->
+                <path id="joystick-forward" d="M100,100 L50,13 A100,100 0 0,0 150,13 Z" fill="gray"/>
+                <path id="joystick-backward" d="M100,100 L150,187 A100,100 0 0,0 50,187 Z" fill="gray"/>
+                <path id="joystick-left" d="M100,100 L50,187 A100,100 0 0,0 50,13 Z" fill="green"/>
+                <path id="joystick-right" d="M100,100 L150,13 A100,100 0 0,0 150,187 Z" fill="green"/>
             </svg>
             <div id="joystick-handle"></div>
         </div>
     </div>
-    <div id="joystick-status"></div>
 
     <script>
 )HTML";
