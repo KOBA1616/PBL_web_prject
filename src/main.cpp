@@ -25,50 +25,56 @@ WebServerManager webServerManager; // websocket_version の定義を使用
 WebSocketManager webSocketManager(motorController);
 
 void setup() {
-    Serial.begin(115200);
-    while (!Serial && millis() < 5000); // Wait for serial
-    Serial.println("Booting WebSocket Version...");
-
-    // WiFi Setup
+    // --- Prioritize WiFi Initialization ---
+    // On Pico W, it's best practice to initialize WiFi first before other peripherals.
     WiFi.mode(WIFI_AP);
     IPAddress local_IP(192, 168, 42, 1);
     IPAddress gateway(192, 168, 42, 1);
     IPAddress subnet(255, 255, 255, 0);
     WiFi.softAPConfig(local_IP, gateway, subnet);
 
-    if (WiFi.softAP(AP_SSID, AP_PASSWORD)) {
-        Serial.print("AP Started. IP: ");
+    bool ap_started = WiFi.softAP(AP_SSID, AP_PASSWORD);
+
+    // --- Defer all other initializations until after WiFi setup ---
+
+    // Initialize Serial communication
+    Serial.begin(115200);
+    while (!Serial && millis() < 5000); // Wait for serial console
+    Serial.println("Booting WebSocket Version...");
+
+    if (ap_started) {
+        Serial.print("AP Started Successfully. IP Address: ");
         Serial.println(WiFi.softAPIP());
 
-        // Initialize LED pins
+        // Initialize LED pins now that WiFi is confirmed working
         pinMode(LED_WHITE_COMM_PIN, OUTPUT);
         pinMode(LED_WHITE_MOTOR_PIN, OUTPUT);
         pinMode(LED_RED_EMERGENCY_PIN, OUTPUT);
 
-        // Turn off all LEDs initially
+        // Set initial LED states to OFF
         digitalWrite(LED_WHITE_COMM_PIN, LOW);
         digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
         digitalWrite(LED_RED_EMERGENCY_PIN, LOW);
 
-        // Attach motors
+        // Initialize and attach motors
         motorController.attach();
 
-        // Start both servers
+        // Start web server and WebSocket server
         webServerManager.begin(); // For serving HTML/CSS/JS
-        webSocketManager.begin(); // For control commands
+        webSocketManager.begin(); // For WebSocket control commands
+
+        Serial.println("Setup complete. All systems initialized.");
 
     } else {
-        Serial.println("AP setup failed!");
-        // If WiFi fails, we can still try to use LEDs if they are on safe pins.
-        // Let's initialize them here to signal the error.
+        Serial.println("FATAL: AP setup failed! System halted.");
+        // Initialize only the red LED to signal the failure.
         pinMode(LED_RED_EMERGENCY_PIN, OUTPUT);
-        // Blink RED LED to indicate fatal error
+        // Enter an infinite loop to blink the red LED, indicating a critical error.
         while (true) {
             digitalWrite(LED_RED_EMERGENCY_PIN, !digitalRead(LED_RED_EMERGENCY_PIN));
-            delay(200);
+            delay(200); // A fast blink to signify a critical failure
         }
     }
-    Serial.println("Setup complete.");
 }
 
 // Forward declaration of the enums from the other files
