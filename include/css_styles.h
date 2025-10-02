@@ -66,6 +66,15 @@ const char css_styles[] PROGMEM = R"CSS(
         .stop-button:hover {
             background-color: #c33025;
         }
+        #refresh-button {
+            padding: 10px 20px;
+            font-size: 16px;
+            width: auto; /* auto-adjust width to content */
+            background-color: #6c757d; /* A more neutral color */
+        }
+        #refresh-button:hover {
+            background-color: #5a6268;
+        }
         .controls {
             display: flex;
             justify-content: center;

@@ -41,6 +41,22 @@ const char js_joystick[] PROGMEM = R"JS(
 
             joystickHandle.style.transform = `translate(${handleX}px, ${handleY}px)`;
 
+            // --- Color-coding logic ---
+            const normalizedY = handleY / maxDisplacement; // -1 (top) to 1 (bottom)
+            const normalizedX = handleX / maxDisplacement; // -1 (left) to 1 (right)
+            const deadZone = 0.25;
+
+            let baseColor = '#cccccc'; // Default gray
+            if (normalizedY < -deadZone && Math.abs(normalizedX) < 0.7) {
+                baseColor = '#90ee90'; // Forward: Light Green
+            } else if (normalizedY > deadZone && Math.abs(normalizedX) < 0.7) {
+                baseColor = '#ffb6c1'; // Backward: Light Pink
+            } else if (Math.abs(normalizedX) > deadZone && Math.abs(normalizedY) < 0.7) {
+                baseColor = '#add8e6'; // Turning: Light Blue
+            }
+            joystickBase.style.backgroundColor = baseColor;
+            // --- End of color-coding ---
+
             const now = Date.now();
             if (now - lastSendTime > sendInterval) {
                 sendControlCommand('joystick', { x: handleX, y: handleY, max_d: maxDisplacement });
@@ -72,6 +88,7 @@ const char js_joystick[] PROGMEM = R"JS(
             if (!isDragging) return;
             isDragging = false;
             joystickHandle.style.transform = 'translate(0px, 0px)';
+            joystickBase.style.backgroundColor = '#cccccc'; // Reset color to default gray
             sendControlCommand('joystick', { x: 0, y: 0, max_d: maxDisplacement });
 
             document.removeEventListener('mousemove', onDrag);

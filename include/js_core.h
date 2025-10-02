@@ -9,9 +9,22 @@ const char js_core[] PROGMEM = R"JS(
         const startButton = document.getElementById('start');
         const stopButton = document.getElementById('stop');
         const statusDisplay = document.getElementById('status_display');
+        const connectionOverlay = document.getElementById('connection-overlay');
+        const connectionStatusText = document.getElementById('connection-status-text');
         let socket;
 
         // === UI FUNCTIONS ===
+        function showOverlay(message) {
+            if (!connectionOverlay || !connectionStatusText) return;
+            connectionStatusText.textContent = message;
+            connectionOverlay.classList.remove('hidden');
+        }
+
+        function hideOverlay() {
+            if (!connectionOverlay) return;
+            connectionOverlay.classList.add('hidden');
+        }
+
         function updateStatus(message, isError = false) {
             if (statusDisplay) {
                 statusDisplay.textContent = message;
@@ -42,18 +55,19 @@ const char js_core[] PROGMEM = R"JS(
 
         // === WEBSOCKET FUNCTIONS ===
         function initWebSocket() {
-            updateStatus('Connecting to server...');
+            showOverlay('Connecting to server...');
             const gateway = `ws://${window.location.hostname}:81/`;
             socket = new WebSocket(gateway);
 
             socket.onopen = function(event) {
                 console.log('WebSocket connection opened.');
+                hideOverlay();
                 updateStatus('Press START'); // Simplified initial message
             };
 
             socket.onclose = function(event) {
                 console.log('WebSocket connection closed.');
-                updateStatus('Connection Lost. Retrying...', true);
+                showOverlay('Connection Lost. Retrying...');
                 updateUIMotorState(-1, false); // Revert to a safe, non-operational state
                 setTimeout(initWebSocket, 3000);
             };
