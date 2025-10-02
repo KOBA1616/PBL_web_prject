@@ -63,8 +63,6 @@ const char js_joystick[] PROGMEM = R"JS(
                     statusText = "左旋回";
                 } else if (normalizedX > deadZone && Math.abs(normalizedY) < 0.7) {
                     statusText = "右旋回";
-                } else if (Math.abs(normalizedX) > 0.7 && Math.abs(normalizedY) > 0.7) {
-                    statusText = "斜め移動";
                 }
                 mainStatusDisplay.textContent = statusText;
             }

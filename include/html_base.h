@@ -48,8 +48,8 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
                 <path d="M 196.6,74.1 A 100,100 0 0,1 196.6,125.9 L 167.6,118.1 A 70,70 0 0,0 167.6,81.9 Z" fill="#90EE90"/>
                 <path d="M 3.4,125.9 A 100,100 0 0,1 3.4,74.1 L 32.4,81.9 A 70,70 0 0,0 32.4,118.1 Z" fill="#90EE90"/>
 
-                <!-- Center area (dark gray) -->
-                <circle cx="100" cy="100" r="70" fill="#888888"/>
+                <!-- Center area (now also light gray) -->
+                <circle cx="100" cy="100" r="70" fill="#E0E0E0"/>
             </svg>
             <div id="joystick-handle"></div>
         </div>
