@@ -47,34 +47,24 @@ const char js_joystick[] PROGMEM = R"JS(
 
             joystickHandle.style.transform = `translate(${handleX}px, ${handleY}px)`;
 
-            // --- SVG Color-coding and Status Update ---
+            // --- Status Update ---
             const normalizedY = handleY / maxDisplacement; // -1 (top) to 1 (bottom)
             const normalizedX = handleX / maxDisplacement; // -1 (left) to 1 (right)
             const deadZone = 0.25;
 
-            // Reset all fills
-            svgForward.setAttribute('fill', 'transparent');
-            svgBackward.setAttribute('fill', 'transparent');
-            svgLeft.setAttribute('fill', 'transparent');
-            svgRight.setAttribute('fill', 'transparent');
-
             let statusText = "停止中";
 
             if (normalizedY < -deadZone && Math.abs(normalizedX) < 0.7) {
-                svgForward.setAttribute('fill', '#90ee90'); // Forward: Light Green
                 statusText = "前進";
             } else if (normalizedY > deadZone && Math.abs(normalizedX) < 0.7) {
-                svgBackward.setAttribute('fill', '#ffb6c1'); // Backward: Light Pink
                 statusText = "後退";
             } else if (normalizedX < -deadZone && Math.abs(normalizedY) < 0.7) {
-                svgLeft.setAttribute('fill', '#add8e6'); // Left: Light Blue
                 statusText = "左旋回";
             } else if (normalizedX > deadZone && Math.abs(normalizedY) < 0.7) {
-                svgRight.setAttribute('fill', '#add8e6'); // Right: Light Blue
                 statusText = "右旋回";
             }
             joystickStatus.textContent = statusText;
-            // --- End of color-coding ---
+            // --- End of status update ---
 
             const now = Date.now();
             if (now - lastSendTime > sendInterval) {
