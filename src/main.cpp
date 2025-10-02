@@ -1,6 +1,6 @@
 // File: main.cpp (WebSocket Version)
 #include <Arduino.h>
-#include <WiFi.h>
+#include <WiFi.h>  // Pico W uses this same header, but it's platform-specific
 #include "MotorController.h"
 #include "WebServerManager.h"
 #include "WebSocketManager.h"
