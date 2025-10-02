@@ -12,6 +12,7 @@ const char js_core[] PROGMEM = R"JS(
         const connectionOverlay = document.getElementById('connection-overlay');
         const connectionStatusText = document.getElementById('connection-status-text');
         let socket;
+        let isMotorRunning = false;
 
         // === UI FUNCTIONS ===
         function showOverlay(message) {
@@ -38,7 +39,8 @@ const char js_core[] PROGMEM = R"JS(
             if (!joystickBase || !startButton || !stopButton) return;
 
             const isEmergencyStop = (state === 3);
-            const isRunning = (state === 1);
+            const isRunning = (state === 1 || state === 2); // RUNNING or REDUCED_POWER
+            isMotorRunning = isRunning; // Update global flag
 
             // Set background to red only for the latched emergency stop state
             document.body.style.backgroundColor = isEmergencyStop ? '#ffdddd' : '#f0f0f0';

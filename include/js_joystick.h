@@ -48,24 +48,26 @@ const char js_joystick[] PROGMEM = R"JS(
             joystickHandle.style.transform = `translate(${handleX}px, ${handleY}px)`;
 
             // --- Status Update ---
-            const normalizedY = handleY / maxDisplacement; // -1 (top) to 1 (bottom)
-            const normalizedX = handleX / maxDisplacement; // -1 (left) to 1 (right)
-            const deadZone = 0.25;
+            if (isMotorRunning) {
+                const normalizedY = handleY / maxDisplacement; // -1 (top) to 1 (bottom)
+                const normalizedX = handleX / maxDisplacement; // -1 (left) to 1 (right)
+                const deadZone = 0.25;
 
-            let statusText = "停止中";
+                let statusText = "停止中"; // Default text if moving within the deadzone
 
-            if (normalizedY < -deadZone && Math.abs(normalizedX) < 0.7) {
-                statusText = "前進";
-            } else if (normalizedY > deadZone && Math.abs(normalizedX) < 0.7) {
-                statusText = "後退";
-            } else if (normalizedX < -deadZone && Math.abs(normalizedY) < 0.7) {
-                statusText = "左旋回";
-            } else if (normalizedX > deadZone && Math.abs(normalizedY) < 0.7) {
-                statusText = "右旋回";
-            } else if (Math.abs(normalizedX) > 0.7 && Math.abs(normalizedY) > 0.7) {
-                statusText = "斜め移動";
+                if (normalizedY < -deadZone && Math.abs(normalizedX) < 0.7) {
+                    statusText = "前進";
+                } else if (normalizedY > deadZone && Math.abs(normalizedX) < 0.7) {
+                    statusText = "後退";
+                } else if (normalizedX < -deadZone && Math.abs(normalizedY) < 0.7) {
+                    statusText = "左旋回";
+                } else if (normalizedX > deadZone && Math.abs(normalizedY) < 0.7) {
+                    statusText = "右旋回";
+                } else if (Math.abs(normalizedX) > 0.7 && Math.abs(normalizedY) > 0.7) {
+                    statusText = "斜め移動";
+                }
+                mainStatusDisplay.textContent = statusText;
             }
-            mainStatusDisplay.textContent = statusText;
             // --- End of status update ---
 
             const now = Date.now();
@@ -101,7 +103,10 @@ const char js_joystick[] PROGMEM = R"JS(
             joystickHandle.style.transform = 'translate(0px, 0px)';
 
             // Reset status text and send stop command
-            mainStatusDisplay.textContent = "停止中";
+            // Only reset the text if the motors are running, otherwise keep the current status (e.g. "Stopped").
+            if (isMotorRunning) {
+                mainStatusDisplay.textContent = "停止中";
+            }
             sendControlCommand('joystick', { x: 0, y: 0, max_d: maxDisplacement });
 
             document.removeEventListener('mousemove', onDrag);
