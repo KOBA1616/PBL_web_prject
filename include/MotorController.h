@@ -43,6 +43,7 @@ public:
     bool isCalibrated();
     MotorState getMotorState();
     void setMotorState(MotorState new_state);
+    bool isEmergencyStopped() const;
 
 private:
     Servo leftMotor_;
@@ -57,6 +58,7 @@ private:
     // State variables
     MotorState motor_state_;
     bool calibrated_ = false; // New flag for calibration status
+    bool physical_emergency_stop_latched_ = false; // Latch for physical E-STOP
     bool pulse_signals_started_ = false; // ★ 追加: パルス信号開始フラグ
     unsigned long lastCommandTime_; // Last time a command was received
     unsigned long lastNonZeroCommandTime_; // Last time a non-zero command was received

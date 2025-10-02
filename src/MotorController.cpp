@@ -24,6 +24,7 @@ void MotorController::attach() {
 void MotorController::reset() {
     motor_state_ = MotorState::STOPPED;
     calibrated_ = false;
+    physical_emergency_stop_latched_ = false; // Reset the physical E-STOP latch.
     pulse_signals_started_ = false;
     isMotorActive_ = false;
     lastCommandTime_ = 0;
@@ -153,7 +154,9 @@ void MotorController::stopMotors() {
 
 // Emergency stop (immediate and locking)
 void MotorController::emergencyStop() {
+    physical_emergency_stop_latched_ = true; // Latch the physical E-STOP state.
     setMotorState(MotorState::EMERGENCY_STOP);
+    Serial.println("[MOTOR] Emergency stop sequence initiated.");
 }
 
 // Update loop for smoothing and state checks
@@ -184,6 +187,10 @@ void MotorController::update() {
 
 bool MotorController::isCalibrated() {
     return calibrated_;
+}
+
+bool MotorController::isEmergencyStopped() const {
+    return physical_emergency_stop_latched_;
 }
 
 MotorState MotorController::getMotorState() {

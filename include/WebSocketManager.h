@@ -17,6 +17,7 @@ public:
     void begin();
     void loop();
     ConnectionStatus getConnectionStatus();
+    void broadcastEmergencyStop(const char* message);
 
 private:
     // Constants

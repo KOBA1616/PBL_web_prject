@@ -18,6 +18,7 @@ const int RIGHT_MOTOR_reverse_PIN = 21;
 const int LED_WHITE_COMM_PIN = 5;    // Communication status LED
 const int LED_WHITE_MOTOR_PIN = 8;   // Motor status LED
 const int LED_RED_EMERGENCY_PIN = 9; // Emergency stop LED
+const int EMERGENCY_STOP_PIN = 22; // Physical emergency stop button
 
 // Create instances of all our classes
 MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN);
@@ -50,6 +51,8 @@ void setup() {
         pinMode(LED_WHITE_COMM_PIN, OUTPUT);
         pinMode(LED_WHITE_MOTOR_PIN, OUTPUT);
         pinMode(LED_RED_EMERGENCY_PIN, OUTPUT);
+        pinMode(EMERGENCY_STOP_PIN, INPUT_PULLUP);
+
 
         // Set initial LED states to OFF
         digitalWrite(LED_WHITE_COMM_PIN, LOW);
@@ -80,6 +83,22 @@ void setup() {
 // Forward declaration of the enums from the other files
 enum class ConnectionStatus;
 enum class MotorState;
+
+void checkEmergencyStop() {
+    // This function checks the physical emergency stop button.
+    // The button is active LOW (INPUT_PULLUP).
+    static bool emergency_stop_latched = false;
+
+    if (digitalRead(EMERGENCY_STOP_PIN) == LOW && !emergency_stop_latched) {
+        emergency_stop_latched = true; // Latch the state to prevent multiple triggers
+        Serial.println("[MAIN] Physical emergency stop button pressed!");
+        motorController.emergencyStop(); // Trigger motor controller's emergency stop
+        webSocketManager.broadcastEmergencyStop("物理ボタンによる緊急停止が作動しました。"); // Notify clients
+    } else if (digitalRead(EMERGENCY_STOP_PIN) == HIGH) {
+        // Allow reset only if the button is released
+        // The actual reset logic is handled via the "START" button command from the client.
+    }
+}
 
 void updateLedStatus() {
     unsigned long current_time = millis();
@@ -117,15 +136,13 @@ void updateLedStatus() {
     }
 
     // --- White LED 2: Motor Status ---
-    switch (motor_state) {
-        case MotorState::RUNNING:
-            digitalWrite(LED_WHITE_MOTOR_PIN, HIGH);
-            break;
-        case MotorState::STOPPED:
-        case MotorState::REDUCED_POWER:
-        default:
-            digitalWrite(LED_WHITE_MOTOR_PIN, slow_blink_state);
-            break;
+    // The motor LED indicates a "ready" state.
+    // It should be solid ON only when the client is connected AND the ESCs are calibrated.
+    if (conn_status == ConnectionStatus::CONNECTED && motorController.isCalibrated()) {
+        digitalWrite(LED_WHITE_MOTOR_PIN, HIGH);
+    } else {
+        // In all other cases (disconnected, connecting, or not calibrated), the LED is off.
+        digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
     }
 }
 
@@ -134,6 +151,9 @@ void loop() {
     // Loop both managers
     webServerManager.handleClient();
     webSocketManager.loop();
+
+    // Check for physical emergency stop
+    checkEmergencyStop();
 
     // Motor update must still be called
     motorController.update();
