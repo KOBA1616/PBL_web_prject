@@ -18,9 +18,10 @@ const int RIGHT_MOTOR_reverse_PIN = 21;
 const int LED_WHITE_COMM_PIN = 5;    // Communication status LED
 const int LED_WHITE_MOTOR_PIN = 8;   // Motor status LED
 const int LED_RED_EMERGENCY_PIN = 9; // Emergency stop LED
+const int EMERGENCY_STOP_PIN = 22; // ★ 追加: Emergency stop button pin
 
 // Create instances of all our classes
-MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN);
+MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN, EMERGENCY_STOP_PIN);
 WebServerManager webServerManager; // websocket_version の定義を使用
 WebSocketManager webSocketManager(motorController);
 
@@ -44,6 +45,9 @@ void setup() {
         pinMode(LED_WHITE_COMM_PIN, OUTPUT);
         pinMode(LED_WHITE_MOTOR_PIN, OUTPUT);
         pinMode(LED_RED_EMERGENCY_PIN, OUTPUT);
+
+        // ★ 追加: Initialize the emergency stop button pin
+        pinMode(EMERGENCY_STOP_PIN, INPUT_PULLUP);
 
         // Turn off all LEDs initially
         digitalWrite(LED_WHITE_COMM_PIN, LOW);
@@ -125,6 +129,9 @@ void updateLedStatus() {
 
 
 void loop() {
+    // Check for physical emergency stop first
+    motorController.checkEmergencyButton();
+
     // Loop both managers
     webServerManager.handleClient();
     webSocketManager.loop();
