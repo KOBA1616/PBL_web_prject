@@ -8,6 +8,12 @@ const char js_joystick[] PROGMEM = R"JS(
         // === JOYSTICK CONTROLLER ===
         const joystickBase = document.getElementById('joystick-base');
         const joystickHandle = document.getElementById('joystick-handle');
+        const joystickStatus = document.getElementById('joystick-status');
+        const svgForward = document.getElementById('joystick-forward');
+        const svgBackward = document.getElementById('joystick-backward');
+        const svgLeft = document.getElementById('joystick-left');
+        const svgRight = document.getElementById('joystick-right');
+
         let isDragging = false;
         let joystickCenterX, joystickCenterY;
         let maxDisplacement = 0;
@@ -41,20 +47,33 @@ const char js_joystick[] PROGMEM = R"JS(
 
             joystickHandle.style.transform = `translate(${handleX}px, ${handleY}px)`;
 
-            // --- Color-coding logic ---
+            // --- SVG Color-coding and Status Update ---
             const normalizedY = handleY / maxDisplacement; // -1 (top) to 1 (bottom)
             const normalizedX = handleX / maxDisplacement; // -1 (left) to 1 (right)
             const deadZone = 0.25;
 
-            let baseColor = '#cccccc'; // Default gray
+            // Reset all fills
+            svgForward.setAttribute('fill', 'transparent');
+            svgBackward.setAttribute('fill', 'transparent');
+            svgLeft.setAttribute('fill', 'transparent');
+            svgRight.setAttribute('fill', 'transparent');
+
+            let statusText = "停止中";
+
             if (normalizedY < -deadZone && Math.abs(normalizedX) < 0.7) {
-                baseColor = '#90ee90'; // Forward: Light Green
+                svgForward.setAttribute('fill', '#90ee90'); // Forward: Light Green
+                statusText = "前進";
             } else if (normalizedY > deadZone && Math.abs(normalizedX) < 0.7) {
-                baseColor = '#ffb6c1'; // Backward: Light Pink
-            } else if (Math.abs(normalizedX) > deadZone && Math.abs(normalizedY) < 0.7) {
-                baseColor = '#add8e6'; // Turning: Light Blue
+                svgBackward.setAttribute('fill', '#ffb6c1'); // Backward: Light Pink
+                statusText = "後退";
+            } else if (normalizedX < -deadZone && Math.abs(normalizedY) < 0.7) {
+                svgLeft.setAttribute('fill', '#add8e6'); // Left: Light Blue
+                statusText = "左旋回";
+            } else if (normalizedX > deadZone && Math.abs(normalizedY) < 0.7) {
+                svgRight.setAttribute('fill', '#add8e6'); // Right: Light Blue
+                statusText = "右旋回";
             }
-            joystickBase.style.backgroundColor = baseColor;
+            joystickStatus.textContent = statusText;
             // --- End of color-coding ---
 
             const now = Date.now();
@@ -88,7 +107,14 @@ const char js_joystick[] PROGMEM = R"JS(
             if (!isDragging) return;
             isDragging = false;
             joystickHandle.style.transform = 'translate(0px, 0px)';
-            joystickBase.style.backgroundColor = '#cccccc'; // Reset color to default gray
+
+            // Reset SVG and status text
+            svgForward.setAttribute('fill', 'transparent');
+            svgBackward.setAttribute('fill', 'transparent');
+            svgLeft.setAttribute('fill', 'transparent');
+            svgRight.setAttribute('fill', 'transparent');
+            joystickStatus.textContent = "停止中";
+
             sendControlCommand('joystick', { x: 0, y: 0, max_d: maxDisplacement });
 
             document.removeEventListener('mousemove', onDrag);
