@@ -29,18 +29,6 @@ void setup() {
     while (!Serial && millis() < 5000); // Wait for serial
     Serial.println("Booting WebSocket Version...");
 
-    // Initialize LED pins
-    pinMode(LED_WHITE_COMM_PIN, OUTPUT);
-    pinMode(LED_WHITE_MOTOR_PIN, OUTPUT);
-    pinMode(LED_RED_EMERGENCY_PIN, OUTPUT);
-
-    // Turn off all LEDs initially
-    digitalWrite(LED_WHITE_COMM_PIN, LOW);
-    digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
-    digitalWrite(LED_RED_EMERGENCY_PIN, LOW);
-
-    motorController.attach();
-
     // WiFi Setup
     WiFi.mode(WIFI_AP);
     IPAddress local_IP(192, 168, 42, 1);
@@ -52,13 +40,28 @@ void setup() {
         Serial.print("AP Started. IP: ");
         Serial.println(WiFi.softAPIP());
 
+        // Initialize LED pins
+        pinMode(LED_WHITE_COMM_PIN, OUTPUT);
+        pinMode(LED_WHITE_MOTOR_PIN, OUTPUT);
+        pinMode(LED_RED_EMERGENCY_PIN, OUTPUT);
+
+        // Turn off all LEDs initially
+        digitalWrite(LED_WHITE_COMM_PIN, LOW);
+        digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
+        digitalWrite(LED_RED_EMERGENCY_PIN, LOW);
+
+        // Attach motors
+        motorController.attach();
+
         // Start both servers
         webServerManager.begin(); // For serving HTML/CSS/JS
         webSocketManager.begin(); // For control commands
 
-        // LEDs are already off, so nothing more to do here for success.
     } else {
         Serial.println("AP setup failed!");
+        // If WiFi fails, we can still try to use LEDs if they are on safe pins.
+        // Let's initialize them here to signal the error.
+        pinMode(LED_RED_EMERGENCY_PIN, OUTPUT);
         // Blink RED LED to indicate fatal error
         while (true) {
             digitalWrite(LED_RED_EMERGENCY_PIN, !digitalRead(LED_RED_EMERGENCY_PIN));
