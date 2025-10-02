@@ -187,15 +187,30 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
             float joystick_radius = doc.containsKey(KEY_MAX_D) ? doc[KEY_MAX_D].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
             motorController_.drive(joystick_x, joystick_y, joystick_radius);
         }
-    } else if (strcmp(action, ACTION_START) == 0) {
-        Serial.println("[WSS] Received start command. Resetting and calibrating...");
-        motorController_.reset();
-        motorController_.calibrateESCs();
-        broadcastSystemStatus("キャリブレーション完了。操作可能です。");
     } else if (strcmp(action, ACTION_STOP) == 0) {
-        Serial.println("[WSS] Received emergency stop command.");
-        motorController_.emergencyStop();
-        broadcastSystemStatus("緊急停止しました。再開するにはSTARTを押してください。");
+        Serial.println("[WSS] Received stop command.");
+        motorController_.stopMotors(); // Normal stop, not emergency
+        broadcastSystemStatus("モーターは停止しました。再開するにはSTARTを押してください。");
+    } else if (strcmp(action, ACTION_START) == 0) {
+        // If the motor is in an emergency state (e.g., from physical button), reset and recalibrate.
+        if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
+            Serial.println("[WSS] Start received to clear E-STOP. Resetting and recalibrating...");
+            motorController_.reset(); // This clears the latched E-STOP state.
+            motorController_.calibrateESCs();
+            broadcastSystemStatus("緊急停止を解除し、再キャリブレーションしました。");
+        }
+        // If this is the first run (not calibrated yet), perform initial calibration.
+        else if (!motorController_.isCalibrated()) {
+            Serial.println("[WSS] Start received for initial calibration.");
+            motorController_.calibrateESCs();
+            broadcastSystemStatus("キャリブレーション完了。操作可能です。");
+        }
+        // Otherwise, just resume from a normal stop.
+        else {
+            Serial.println("[WSS] Start received to resume operation.");
+            motorController_.setMotorState(MotorState::RUNNING);
+            broadcastSystemStatus("操作を再開しました。");
+        }
     }
 }
 
@@ -262,6 +277,16 @@ void WebSocketManager::broadcastSystemStatus(const char* message) {
     doc[KEY_MOTOR_STATE_STR] = motorStateToString(state);
     broadcastJsonResponse(doc.as<JsonVariantConst>());
 }
+
+void WebSocketManager::broadcastEmergencyStop(const char* message) {
+    StaticJsonDocument<256> doc;
+    doc[KEY_STATUS] = message;
+    doc[KEY_CALIBRATED] = motorController_.isCalibrated();
+    doc[KEY_MOTOR_STATE] = static_cast<int>(MotorState::EMERGENCY_STOP);
+    doc[KEY_MOTOR_STATE_STR] = "物理ボタンによる緊急停止";
+    broadcastJsonResponse(doc.as<JsonVariantConst>());
+}
+
 
 void WebSocketManager::checkHeartbeat() {
     unsigned long current_time = millis();

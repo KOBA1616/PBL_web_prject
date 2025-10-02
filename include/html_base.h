@@ -29,6 +29,7 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
     <div class="action-buttons" id="control-buttons">
         <button class="action-button" id="start">START</button>
         <button class="action-button stop-button" id="stop">STOP</button>
+        <button class="action-button" onclick="location.reload()">Refresh</button>
     </div>
 
     <div class="controls" id="joystick-container">

@@ -1,4 +1,4 @@
-// JavaScript Core Functions - WebSocket Version with Overlay and Heartbeat
+// JavaScript Core Functions - Refactored for new UI logic
 #ifndef JS_CORE_H
 #define JS_CORE_H
 
@@ -9,62 +9,56 @@ const char js_core[] PROGMEM = R"JS(
         const startButton = document.getElementById('start');
         const stopButton = document.getElementById('stop');
         const statusDisplay = document.getElementById('status_display');
-        const connectionOverlay = document.getElementById('connection-overlay');
-        const connectionStatusText = document.getElementById('connection-status-text');
         let socket;
 
         // === UI FUNCTIONS ===
-        function showConnectionOverlay(message) {
-            if (connectionStatusText) connectionStatusText.innerHTML = message;
-            if (connectionOverlay) connectionOverlay.classList.remove('hidden');
-        }
-
-        function hideConnectionOverlay() {
-            if (connectionOverlay) connectionOverlay.classList.add('hidden');
-        }
-
-        function updateStatus(message) {
+        function updateStatus(message, isError = false) {
             if (statusDisplay) {
                 statusDisplay.textContent = message;
+                statusDisplay.style.color = isError ? '#D32F2F' : '#000000';
             }
+            // Use background color for critical, persistent states handled in updateUIMotorState
         }
 
-        function updateUICalibrationStatus(calibrated) {
+        function updateUIMotorState(state, calibrated) {
             const joystickBase = document.getElementById('joystick-base');
             if (!joystickBase || !startButton || !stopButton) return;
 
-            if (calibrated) {
-                joystickBase.style.opacity = 1;
-                stopButton.disabled = false;
-                startButton.disabled = true;
-            } else {
-                joystickBase.style.opacity = 0.6;
-                stopButton.disabled = true;
-                startButton.disabled = false;
-            }
+            const isEmergencyStop = (state === 3);
+            const isRunning = (state === 1);
+
+            // Set background to red only for the latched emergency stop state
+            document.body.style.backgroundColor = isEmergencyStop ? '#ffdddd' : '#f0f0f0';
+
+            // Joystick is usable only when calibrated and running
+            joystickBase.style.opacity = (calibrated && isRunning) ? 1.0 : 0.6;
+
+            // STOP button is enabled only when running
+            stopButton.disabled = !isRunning;
+
+            // START button is disabled only when running
+            startButton.disabled = isRunning;
         }
 
         // === WEBSOCKET FUNCTIONS ===
         function initWebSocket() {
-            showConnectionOverlay('Connecting to server...');
+            updateStatus('Connecting to server...');
             const gateway = `ws://${window.location.hostname}:81/`;
             socket = new WebSocket(gateway);
 
             socket.onopen = function(event) {
                 console.log('WebSocket connection opened.');
-                hideConnectionOverlay();
-                updateStatus('Connected');
+                updateStatus('Press START'); // Simplified initial message
             };
 
             socket.onclose = function(event) {
                 console.log('WebSocket connection closed.');
-                showConnectionOverlay('Connection Lost.<br>Retrying in 3 seconds...');
-                updateUICalibrationStatus(false); // Revert to safe state
+                updateStatus('Connection Lost. Retrying...', true);
+                updateUIMotorState(-1, false); // Revert to a safe, non-operational state
                 setTimeout(initWebSocket, 3000);
             };
 
             socket.onmessage = function(event) {
-                // Don't log pings to avoid console spam
                 if (!event.data.includes('ping')) {
                     console.log('Received: ' + event.data);
                 }
@@ -72,21 +66,21 @@ const char js_core[] PROGMEM = R"JS(
                 try {
                     const data = JSON.parse(event.data);
 
-                    // Handle ping requests from server
                     if (data.action === 'ping') {
                         sendControlCommand('pong');
                         return;
                     }
 
                     if (data.status) {
-                        updateStatus(data.status);
+                        updateStatus(data.status, (data.error || (data.motor_state === 3)));
                     }
                     if (data.error) {
-                        // Display server-sent errors, e.g. "device busy"
-                        updateStatus('Error: ' + data.error);
+                        console.error('Server error:', data.error);
                     }
-                    if (typeof data.calibrated !== 'undefined') {
-                        updateUICalibrationStatus(data.calibrated);
+
+                    // Always update UI state from server message
+                    if (typeof data.motor_state !== 'undefined' && typeof data.calibrated !== 'undefined') {
+                        updateUIMotorState(data.motor_state, data.calibrated);
                     }
                 } catch (e) {
                     console.error("Error parsing message JSON", e);
@@ -94,7 +88,8 @@ const char js_core[] PROGMEM = R"JS(
             };
 
             socket.onerror = function(error) {
-                console.error('WebSocket Error: ' + error);
+                console.error('WebSocket Error:', error);
+                updateStatus('WebSocket connection error.', true);
             };
         }
 
@@ -104,18 +99,20 @@ const char js_core[] PROGMEM = R"JS(
                 socket.send(JSON.stringify(message));
             } else {
                 console.log('WebSocket not open. Cannot send command.');
+                updateStatus('Not connected. Cannot send command.', true);
             }
         }
 
         // === INITIALIZATION ===
         document.addEventListener('DOMContentLoaded', (event) => {
-            hideConnectionOverlay();
             initWebSocket();
 
             startButton.addEventListener('click', () => sendControlCommand('start'));
             stopButton.addEventListener('click', () => sendControlCommand('stop'));
 
-            updateUICalibrationStatus(false);
+            // Set a safe initial state before connection is established
+            updateUIMotorState(-1, false);
+            updateStatus('Press START');
         });
 )JS";
 
