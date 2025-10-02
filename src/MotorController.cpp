@@ -3,40 +3,33 @@
 #include <cmath>     // For sqrt, atan2
 
 // Constructor
-MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin, int led_pin)
+MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin)
     : left_motor_pin_(left_motor_pin), left_motor_reverse_pin_(left_motor_reverse_pin),
-      right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin),
-      led_pin_(led_pin) {
-    // Call reset() to initialize all state variables
+      right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin) {
     reset();
 }
 
 // Attach servos and initialize state
 void MotorController::attach() {
-    pinMode(led_pin_, OUTPUT);
-    digitalWrite(led_pin_, LOW);
-
     leftMotor_.attach(left_motor_pin_);
     leftMotorReverse_.attach(left_motor_reverse_pin_);
     rightMotor_.attach(right_motor_pin_);
     rightMotorReverse_.attach(right_motor_reverse_pin_);
-
-    reset(); // Ensure a clean state on attach
-    Serial.println("[MOTOR] Servos attached. Pulse signals will start when Start button is pressed.");
+    reset();
+    Serial.println("[MOTOR] Servos attached and reset.");
 }
 
 // Reset all motor controller states to default
 void MotorController::reset() {
     motor_state_ = MotorState::STOPPED;
-    led_mode_ = LedMode::OFF;
     calibrated_ = false;
-    physical_emergency_stop_latched_ = false; // Reset the physical E-STOP latch.
+    is_calibrating_ = false;
+    physical_emergency_stop_latched_ = false;
     pulse_signals_started_ = false;
     isMotorActive_ = false;
     lastCommandTime_ = 0;
     lastNonZeroCommandTime_ = 0;
 
-    // Reset pulse values to stop state
     targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
     targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
     targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
@@ -46,14 +39,12 @@ void MotorController::reset() {
     currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
     currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
 
-    // Stop motors immediately if attached
     if (leftMotor_.attached()) {
         leftMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
         leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
         rightMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
         rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
     }
-    digitalWrite(led_pin_, LOW);
     Serial.println("[MOTOR] All motor states have been reset.");
 }
 
@@ -72,24 +63,21 @@ void MotorController::startPulseSignals() {
 // Calibrate ESCs
 void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint16_t neutral_pulse) {
     startPulseSignals();
+    is_calibrating_ = true;
     Serial.println("[MOTOR] Starting ESC calibration sequence...");
-    setLedMode(LedMode::BLINK_SLOW);
 
-    // Step 1: MAX pulse
     leftMotor_.writeMicroseconds(max_pulse);
     rightMotor_.writeMicroseconds(max_pulse);
     leftMotorReverse_.writeMicroseconds(max_pulse);
     rightMotorReverse_.writeMicroseconds(max_pulse);
     delay(2000);
 
-    // Step 2: MIN pulse
     leftMotor_.writeMicroseconds(min_pulse);
     rightMotor_.writeMicroseconds(min_pulse);
     leftMotorReverse_.writeMicroseconds(min_pulse);
     rightMotorReverse_.writeMicroseconds(min_pulse);
     delay(3000);
 
-    // Step 3: NEUTRAL pulse
     leftMotor_.writeMicroseconds(neutral_pulse);
     rightMotor_.writeMicroseconds(neutral_pulse);
     leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
@@ -98,8 +86,8 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
 
     Serial.println("[MOTOR] ESC calibration sequence complete.");
     calibrated_ = true;
-    setMotorState(MotorState::STOPPED);
-    setLedMode(LedMode::BLINK_SLOW); // Blink after calibration to indicate ready but stopped
+    is_calibrating_ = false;
+    resume(); // Immediately transition to RUNNING state after calibration
 }
 
 // Drive motors based on joystick input
@@ -178,12 +166,11 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
 // Manual stop (safe stop)
 void MotorController::stopMotors() {
     setMotorState(MotorState::STOPPED);
-    setLedMode(LedMode::BLINK_SLOW);
 }
 
 // Emergency stop (immediate and locking)
 void MotorController::emergencyStop() {
-    physical_emergency_stop_latched_ = true; // Latch the physical E-STOP state.
+    physical_emergency_stop_latched_ = true;
     setMotorState(MotorState::EMERGENCY_STOP);
     Serial.println("[MOTOR] Emergency stop sequence initiated.");
 }
@@ -193,7 +180,6 @@ void MotorController::clearEmergencyStop() {
     if (motor_state_ == MotorState::EMERGENCY_STOP) {
         physical_emergency_stop_latched_ = false;
         setMotorState(MotorState::STOPPED);
-        setLedMode(LedMode::BLINK_SLOW); // Go to blinking stop state
         Serial.println("[MOTOR] Emergency stop cleared. Motors are stopped.");
     }
 }
@@ -202,25 +188,18 @@ void MotorController::clearEmergencyStop() {
 void MotorController::update() {
     if (!pulse_signals_started_) return;
 
-    // --- LED Management ---
-    static unsigned long last_blink_time = 0;
     unsigned long current_time = millis();
-    if (led_mode_ == LedMode::BLINK_SLOW && (current_time - last_blink_time > 500)) {
-        digitalWrite(led_pin_, !digitalRead(led_pin_));
-        last_blink_time = current_time;
-    }
 
-    // Timeout check for joystick commands (not WebSocket connection)
+    // Timeout check for joystick commands
     if (motor_state_ == MotorState::RUNNING && (current_time - lastCommandTime_ > COMMAND_TIMEOUT_MS)) {
         Serial.println("[MOTOR] Joystick command timeout. Stopping motors.");
         setMotorState(MotorState::STOPPED);
-        setLedMode(LedMode::ON); // Solid ON on timeout
     }
 
     // Smoothing logic
     currentLeftPulse_ = (currentLeftPulse_ * 7 + targetLeftPulse_) / 8;
     currentRightPulse_ = (currentRightPulse_ * 7 + targetRightPulse_) / 8;
-    currentLeftReversePulse_ = targetLeftReversePulse_; // Reverse signal changes instantly
+    currentLeftReversePulse_ = targetLeftReversePulse_;
     currentRightReversePulse_ = targetRightReversePulse_;
 
     // Write final values to servos
@@ -230,11 +209,14 @@ void MotorController::update() {
     rightMotorReverse_.writeMicroseconds(currentRightReversePulse_);
 }
 
-
 // --- State Management ---
 
 bool MotorController::isCalibrated() {
     return calibrated_;
+}
+
+bool MotorController::isCalibrating() const {
+    return is_calibrating_;
 }
 
 bool MotorController::isEmergencyStopped() const {
@@ -247,55 +229,26 @@ MotorState MotorController::getMotorState() {
 
 void MotorController::resume() {
     setMotorState(MotorState::RUNNING);
-    setLedMode(LedMode::ON);
-}
-
-void MotorController::setLedMode(LedMode new_mode) {
-    if (led_mode_ == new_mode) return;
-    led_mode_ = new_mode;
-
-    switch (led_mode_) {
-        case LedMode::ON:
-            digitalWrite(led_pin_, HIGH);
-            break;
-        case LedMode::OFF:
-            digitalWrite(led_pin_, LOW);
-            break;
-        case LedMode::BLINK_SLOW:
-            // The update() loop will handle the blinking logic.
-            break;
-    }
 }
 
 void MotorController::setMotorState(MotorState new_state) {
-    if (motor_state_ == new_state) return; // No change
+    if (motor_state_ == new_state) return;
 
     Serial.printf("[MOTOR] State changing from %d to %d\n", static_cast<int>(motor_state_), static_cast<int>(new_state));
     motor_state_ = new_state;
 
     switch (motor_state_) {
         case MotorState::STOPPED:
-            targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
-            targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
-            targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
-            targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
-            isMotorActive_ = false;
-            // Caller is now responsible for setting the LED mode for STOPPED state,
-            // as it can be solid (timeout, post-cal) or blinking (user stop).
-            break;
         case MotorState::EMERGENCY_STOP:
             targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
             targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
             targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
             targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
             isMotorActive_ = false;
-            setLedMode(LedMode::OFF); // Off on emergency stop
             break;
         case MotorState::RUNNING:
         case MotorState::REDUCED_POWER:
             isMotorActive_ = true;
-            setLedMode(LedMode::ON); // Solid ON when running
-            // Target pulses will be set by drive()
             break;
     }
 }

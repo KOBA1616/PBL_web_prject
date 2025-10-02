@@ -11,11 +11,6 @@ enum class MotorState {
     EMERGENCY_STOP
 };
 
-enum class LedMode {
-    OFF,
-    ON,
-    BLINK_SLOW
-};
 
 // Default ESC Pulse definitions
 const uint16_t DEFAULT_ESC_PULSE_STOP_US = 1100;  // 停止時は1100μs
@@ -33,7 +28,7 @@ static const unsigned long ZERO_SIGNAL_IGNORE_MS = 50; // Ignore zero signals fo
 
 class MotorController {
 public:
-    MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin, int led_pin); // Add LED pin
+    MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin);
     void attach();
     void startPulseSignals();
     void calibrateESCs(uint16_t max_pulse = DEFAULT_ESC_PULSE_FORWARD_HIGH_US,
@@ -45,11 +40,11 @@ public:
     void reset();
     void update();
     void resume();
-    void clearEmergencyStop(); // New method to clear E-STOP without recalibrating
-    void setLedMode(LedMode new_mode);
+    void clearEmergencyStop();
 
     // State management
     bool isCalibrated();
+    bool isCalibrating() const; // New method to check if calibration is in progress
     MotorState getMotorState();
     void setMotorState(MotorState new_state);
     bool isEmergencyStopped() const;
@@ -63,12 +58,11 @@ private:
     int left_motor_reverse_pin_;
     int right_motor_pin_;
     int right_motor_reverse_pin_;
-    int led_pin_; // LED pin
 
     // State variables
-    LedMode led_mode_;
     MotorState motor_state_;
-    bool calibrated_ = false; // New flag for calibration status
+    bool is_calibrating_ = false; // Flag to indicate calibration is in progress
+    bool calibrated_ = false;
     bool physical_emergency_stop_latched_ = false; // Latch for physical E-STOP
     bool pulse_signals_started_ = false; // ★ 追加: パルス信号開始フラグ
     unsigned long lastCommandTime_; // Last time a command was received
