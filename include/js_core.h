@@ -30,8 +30,9 @@ const char js_core[] PROGMEM = R"JS(
             if (statusDisplay) {
                 statusDisplay.textContent = message;
                 statusDisplay.style.color = isError ? '#D32F2F' : '#000000';
+                // Set background color for error/important status, otherwise use default
+                statusDisplay.style.backgroundColor = isError ? '#ffdddd' : '#e0e0e0';
             }
-            // Use background color for critical, persistent states handled in updateUIMotorState
         }
 
         function updateUIMotorState(state, calibrated) {

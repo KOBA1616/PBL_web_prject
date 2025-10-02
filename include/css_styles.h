@@ -81,7 +81,7 @@ const char css_styles[] PROGMEM = R"CSS(
             text-align: center;
             cursor: pointer;
             box-shadow: 0 2px 5px rgba(0,0,0,0.2);
-            z-index: 1000;
+            z-index: 10001; /* Ensure it's above the connection overlay */
         }
         #refresh-button:hover {
             background-color: #5a6268;
