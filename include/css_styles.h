@@ -68,7 +68,7 @@ const char css_styles[] PROGMEM = R"CSS(
         }
         #refresh-button {
             position: fixed;
-            top: 15px;
+            top: 75px;
             right: 15px;
             width: 50px;
             height: 50px;

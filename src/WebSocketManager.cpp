@@ -210,7 +210,7 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         // Otherwise, just resume from a normal stop.
         else {
             Serial.println("[WSS] Start received to resume operation.");
-            motorController_.setMotorState(MotorState::RUNNING);
+            motorController_.resume(); // This sets state to RUNNING and LED to ON
             broadcastSystemStatus("操作を再開しました。");
         }
     }

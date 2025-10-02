@@ -11,6 +11,12 @@ enum class MotorState {
     EMERGENCY_STOP
 };
 
+enum class LedMode {
+    OFF,
+    ON,
+    BLINK_SLOW
+};
+
 // Default ESC Pulse definitions
 const uint16_t DEFAULT_ESC_PULSE_STOP_US = 1100;  // 停止時は1100μs
 const uint16_t DEFAULT_ESC_PULSE_NEUTRAL_US = 1500; // ニュートラル位置は1500μs
@@ -38,7 +44,8 @@ public:
     void emergencyStop();
     void reset();
     void update();
-    void setLedState(bool on);
+    void resume();
+    void setLedMode(LedMode new_mode);
 
     // State management
     bool isCalibrated();
@@ -58,6 +65,7 @@ private:
     int led_pin_; // LED pin
 
     // State variables
+    LedMode led_mode_;
     MotorState motor_state_;
     bool calibrated_ = false; // New flag for calibration status
     bool physical_emergency_stop_latched_ = false; // Latch for physical E-STOP
