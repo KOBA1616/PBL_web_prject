@@ -27,17 +27,18 @@ static const unsigned long ZERO_SIGNAL_IGNORE_MS = 50; // Ignore zero signals fo
 
 class MotorController {
 public:
-    MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin); // Removed Logger parameter
+    MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin, int led_pin); // Add LED pin
     void attach();
-    void startPulseSignals(); // ★ 追加: パルス信号開始メソッド
+    void startPulseSignals();
     void calibrateESCs(uint16_t max_pulse = DEFAULT_ESC_PULSE_FORWARD_HIGH_US,
                        uint16_t min_pulse = DEFAULT_ESC_PULSE_REVERSE_HIGH_US,
                        uint16_t neutral_pulse = DEFAULT_ESC_PULSE_STOP_US);
     void drive(float joystick_x, float joystick_y, float joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT);
     void stopMotors();
-    void emergencyStop(); // New method for explicit emergency stop
-    void reset();         // New method to reset all states
-    void update(); // New method for smoothing
+    void emergencyStop();
+    void reset();
+    void update();
+    void setLedState(bool on);
 
     // State management
     bool isCalibrated();
@@ -54,6 +55,7 @@ private:
     int left_motor_reverse_pin_;
     int right_motor_pin_;
     int right_motor_reverse_pin_;
+    int led_pin_; // LED pin
 
     // State variables
     MotorState motor_state_;

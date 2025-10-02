@@ -67,10 +67,21 @@ const char css_styles[] PROGMEM = R"CSS(
             background-color: #c33025;
         }
         #refresh-button {
-            padding: 10px 20px;
-            font-size: 16px;
-            width: auto; /* auto-adjust width to content */
-            background-color: #6c757d; /* A more neutral color */
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            width: 50px;
+            height: 50px;
+            background-color: #6c757d;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            font-size: 24px;
+            line-height: 50px;
+            text-align: center;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            z-index: 1000;
         }
         #refresh-button:hover {
             background-color: #5a6268;
@@ -86,10 +97,18 @@ const char css_styles[] PROGMEM = R"CSS(
         #joystick-base {
             width: 300px;
             height: 300px;
-            background-color: #cccccc;
+            background-color: transparent; /* SVG provides the background */
             border-radius: 50%;
             position: relative;
             box-shadow: 0 0 10px rgba(0,0,0,0.2);
+        }
+        #joystick-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1; /* Behind the handle */
         }
         #joystick-handle {
             width: 112.5px;
@@ -101,6 +120,21 @@ const char css_styles[] PROGMEM = R"CSS(
             left: 93.75px;
             cursor: grab;
             box-shadow: inset 0 0 5px rgba(0,0,0,0.3);
+            z-index: 2; /* On top of the SVG */
+        }
+        #joystick-status {
+            margin-top: 15px;
+            padding: 8px;
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            text-align: center;
+            width: 100%;
+            max-width: 400px;
+            box-sizing: border-box;
+            min-height: 20px;
         }
         #status_display {
             margin-top: 10px;

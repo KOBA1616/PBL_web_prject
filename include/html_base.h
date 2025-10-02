@@ -19,6 +19,7 @@ const char html_header[] PROGMEM = R"HTML(
 const char html_body_start[] PROGMEM = R"HTML(    </style>
 </head>
 <body>
+    <button id="refresh-button" onclick="location.reload()">&#x21bb;</button>
     <div id="connection-overlay">
         <div id="connection-status-text"></div>
     </div>
@@ -29,14 +30,21 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
     <div class="action-buttons" id="control-buttons">
         <button class="action-button" id="start">START</button>
         <button class="action-button stop-button" id="stop">STOP</button>
-        <button class="action-button" id="refresh-button" onclick="location.reload()">Refresh</button>
     </div>
 
     <div class="controls" id="joystick-container">
         <div id="joystick-base">
+            <svg id="joystick-svg" width="100%" height="100%" viewBox="0 0 200 200">
+                <circle cx="100" cy="100" r="100" fill="#cccccc"/>
+                <path id="joystick-forward" d="M100,100 L40,40 A80,80 0 0,1 160,40 Z" fill="transparent"/>
+                <path id="joystick-backward" d="M100,100 L40,160 A80,80 0 0,0 160,160 Z" fill="transparent"/>
+                <path id="joystick-left" d="M100,100 L40,40 A80,80 0 0,0 40,160 Z" fill="transparent"/>
+                <path id="joystick-right" d="M100,100 L160,40 A80,80 0 0,1 160,160 Z" fill="transparent"/>
+            </svg>
             <div id="joystick-handle"></div>
         </div>
     </div>
+    <div id="joystick-status"></div>
 
     <script>
 )HTML";

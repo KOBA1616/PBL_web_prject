@@ -195,6 +195,7 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         // If the motor is in an emergency state (e.g., from physical button), reset and recalibrate.
         if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
             Serial.println("[WSS] Start received to clear E-STOP. Resetting and recalibrating...");
+            broadcastStatusResponse("キャリブレーション中です…");
             motorController_.reset(); // This clears the latched E-STOP state.
             motorController_.calibrateESCs();
             broadcastSystemStatus("緊急停止を解除し、再キャリブレーションしました。");
@@ -202,6 +203,7 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         // If this is the first run (not calibrated yet), perform initial calibration.
         else if (!motorController_.isCalibrated()) {
             Serial.println("[WSS] Start received for initial calibration.");
+            broadcastStatusResponse("キャリブレーション中です…");
             motorController_.calibrateESCs();
             broadcastSystemStatus("キャリブレーション完了。操作可能です。");
         }

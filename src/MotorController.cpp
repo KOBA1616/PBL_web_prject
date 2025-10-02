@@ -2,15 +2,19 @@
 #include <Arduino.h> // For Serial, delay, map, constrain
 
 // Constructor
-MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin)
+MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin, int led_pin)
     : left_motor_pin_(left_motor_pin), left_motor_reverse_pin_(left_motor_reverse_pin),
-      right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin) {
+      right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin),
+      led_pin_(led_pin) {
     // Call reset() to initialize all state variables
     reset();
 }
 
 // Attach servos and initialize state
 void MotorController::attach() {
+    pinMode(led_pin_, OUTPUT);
+    digitalWrite(led_pin_, LOW);
+
     leftMotor_.attach(left_motor_pin_);
     leftMotorReverse_.attach(left_motor_reverse_pin_);
     rightMotor_.attach(right_motor_pin_);
@@ -47,6 +51,7 @@ void MotorController::reset() {
         rightMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
         rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
     }
+    setLedState(false);
     Serial.println("[MOTOR] All motor states have been reset.");
 }
 
@@ -67,30 +72,40 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
     startPulseSignals();
     Serial.println("[MOTOR] Starting ESC calibration sequence...");
 
+    auto blink_led = [this](unsigned long duration) {
+        unsigned long start = millis();
+        bool state = true;
+        while (millis() - start < duration) {
+            this->setLedState(state);
+            state = !state;
+            delay(250); // Blink interval
+        }
+    };
+
     // Step 1: MAX pulse
     leftMotor_.writeMicroseconds(max_pulse);
     rightMotor_.writeMicroseconds(max_pulse);
     leftMotorReverse_.writeMicroseconds(max_pulse);
     rightMotorReverse_.writeMicroseconds(max_pulse);
-    delay(2000);
+    blink_led(2000);
 
     // Step 2: MIN pulse
     leftMotor_.writeMicroseconds(min_pulse);
     rightMotor_.writeMicroseconds(min_pulse);
     leftMotorReverse_.writeMicroseconds(min_pulse);
     rightMotorReverse_.writeMicroseconds(min_pulse);
-    delay(3000);
+    blink_led(3000);
 
     // Step 3: NEUTRAL pulse
     leftMotor_.writeMicroseconds(neutral_pulse);
     rightMotor_.writeMicroseconds(neutral_pulse);
     leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
     rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
-    delay(1000);
+    blink_led(1000);
 
     Serial.println("[MOTOR] ESC calibration sequence complete.");
     calibrated_ = true;
-    setMotorState(MotorState::STOPPED);
+    setMotorState(MotorState::STOPPED); // This will turn the LED solid on
 }
 
 // Drive motors based on joystick input
@@ -197,6 +212,10 @@ MotorState MotorController::getMotorState() {
     return motor_state_;
 }
 
+void MotorController::setLedState(bool on) {
+    digitalWrite(led_pin_, on ? HIGH : LOW);
+}
+
 void MotorController::setMotorState(MotorState new_state) {
     if (motor_state_ == new_state) return; // No change
 
@@ -205,16 +224,27 @@ void MotorController::setMotorState(MotorState new_state) {
 
     switch (motor_state_) {
         case MotorState::STOPPED:
+            targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+            targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+            targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
+            targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
+            isMotorActive_ = false;
+            if (calibrated_) {
+                setLedState(true); // Solid ON when calibrated and stopped
+            }
+            break;
         case MotorState::EMERGENCY_STOP:
             targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
             targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
             targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
             targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
             isMotorActive_ = false;
+            setLedState(false); // Off on emergency stop
             break;
         case MotorState::RUNNING:
         case MotorState::REDUCED_POWER:
             isMotorActive_ = true;
+            setLedState(true); // Solid ON when running
             // Target pulses will be set by drive()
             break;
     }

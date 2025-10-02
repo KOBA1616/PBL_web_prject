@@ -21,7 +21,7 @@ const int LED_RED_EMERGENCY_PIN = 9; // Emergency stop LED
 const int EMERGENCY_STOP_PIN = 22; // Physical emergency stop button
 
 // Create instances of all our classes
-MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN);
+MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN, LED_WHITE_MOTOR_PIN);
 WebServerManager webServerManager; // websocket_version の定義を使用
 WebSocketManager webSocketManager(motorController);
 
@@ -49,14 +49,14 @@ void setup() {
 
         // Initialize LED pins now that WiFi is confirmed working
         pinMode(LED_WHITE_COMM_PIN, OUTPUT);
-        pinMode(LED_WHITE_MOTOR_PIN, OUTPUT);
+        // pinMode(LED_WHITE_MOTOR_PIN, OUTPUT); // Now handled by MotorController
         pinMode(LED_RED_EMERGENCY_PIN, OUTPUT);
         pinMode(EMERGENCY_STOP_PIN, INPUT_PULLUP);
 
 
         // Set initial LED states to OFF
         digitalWrite(LED_WHITE_COMM_PIN, LOW);
-        digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
+        // digitalWrite(LED_WHITE_MOTOR_PIN, LOW); // Now handled by MotorController
         digitalWrite(LED_RED_EMERGENCY_PIN, LOW);
 
         // Initialize and attach motors
@@ -135,22 +135,7 @@ void updateLedStatus() {
             break;
     }
 
-    // --- White LED 2: Motor Status ---
-    bool is_ready_to_run = (conn_status == ConnectionStatus::CONNECTED && motorController.isCalibrated());
-
-    if (!is_ready_to_run) {
-        digitalWrite(LED_WHITE_MOTOR_PIN, LOW); // OFF: Not connected or not calibrated
-    } else {
-        // If ready, LED state depends on motor activity
-        if (motor_state == MotorState::RUNNING) {
-            digitalWrite(LED_WHITE_MOTOR_PIN, HIGH); // SOLID ON: Motor is running
-        } else if (motor_state == MotorState::STOPPED) {
-            digitalWrite(LED_WHITE_MOTOR_PIN, slow_blink_state); // BLINKING: Ready, but stopped
-        } else {
-            // OFF for any other state (e.g., reduced power)
-            digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
-        }
-    }
+    // --- White LED 2: Motor Status (now handled by MotorController) ---
 }
 
 
