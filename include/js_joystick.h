@@ -8,7 +8,7 @@ const char js_joystick[] PROGMEM = R"JS(
         // === JOYSTICK CONTROLLER ===
         const joystickBase = document.getElementById('joystick-base');
         const joystickHandle = document.getElementById('joystick-handle');
-        const joystickStatus = document.getElementById('joystick-status');
+        const mainStatusDisplay = document.getElementById('status_display'); // Changed to target main display
         const svgForward = document.getElementById('joystick-forward');
         const svgBackward = document.getElementById('joystick-backward');
         const svgLeft = document.getElementById('joystick-left');
@@ -62,8 +62,10 @@ const char js_joystick[] PROGMEM = R"JS(
                 statusText = "左旋回";
             } else if (normalizedX > deadZone && Math.abs(normalizedY) < 0.7) {
                 statusText = "右旋回";
+            } else if (Math.abs(normalizedX) > 0.7 && Math.abs(normalizedY) > 0.7) {
+                statusText = "斜め移動";
             }
-            joystickStatus.textContent = statusText;
+            mainStatusDisplay.textContent = statusText;
             // --- End of status update ---
 
             const now = Date.now();
@@ -98,13 +100,8 @@ const char js_joystick[] PROGMEM = R"JS(
             isDragging = false;
             joystickHandle.style.transform = 'translate(0px, 0px)';
 
-            // Reset SVG and status text
-            svgForward.setAttribute('fill', 'transparent');
-            svgBackward.setAttribute('fill', 'transparent');
-            svgLeft.setAttribute('fill', 'transparent');
-            svgRight.setAttribute('fill', 'transparent');
-            joystickStatus.textContent = "停止中";
-
+            // Reset status text and send stop command
+            mainStatusDisplay.textContent = "停止中";
             sendControlCommand('joystick', { x: 0, y: 0, max_d: maxDisplacement });
 
             document.removeEventListener('mousemove', onDrag);

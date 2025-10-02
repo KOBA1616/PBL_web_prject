@@ -45,6 +45,7 @@ public:
     void reset();
     void update();
     void resume();
+    void clearEmergencyStop(); // New method to clear E-STOP without recalibrating
     void setLedMode(LedMode new_mode);
 
     // State management
