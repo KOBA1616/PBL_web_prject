@@ -113,29 +113,18 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
     float norm_y = constrain(joystick_y / joystick_radius, -1.0, 1.0);
     float norm_x = constrain(joystick_x / joystick_radius, -1.0, 1.0);
 
-    float forward_power = -norm_y;
-    float turn_power = norm_x;
+    float forward_power = 0;
+    float turn_power = 0;
 
-    // New spot turn logic based on angle and magnitude
-    float magnitude = sqrt(joystick_x * joystick_x + joystick_y * joystick_y);
-    bool is_spot_turn = false;
-
-    if (magnitude / joystick_radius > 0.70) { // Joystick is pushed over 70%
-        float angle_rad = atan2(joystick_y, joystick_x);
-        float angle_deg = angle_rad * 180.0 / PI; // Convert radians to degrees
-
-        // Right turn zone: -15 to 15 degrees
-        if (angle_deg > -15 && angle_deg < 15) {
-            is_spot_turn = true;
-        }
-        // Left turn zone: 165 to 195 degrees (or abs(angle) > 165)
-        else if (abs(angle_deg) > 165) {
-            is_spot_turn = true;
-        }
-    }
-
-    if (is_spot_turn) {
-        forward_power = 0; // Cancel forward/backward movement for a pure spot turn
+    // Switch between turning and forward/backward based on the dominant axis
+    if (abs(norm_x) > abs(norm_y)) {
+        // Turning is dominant
+        turn_power = norm_x;
+        forward_power = 0;
+    } else {
+        // Forward/backward is dominant
+        turn_power = 0;
+        forward_power = -norm_y;
     }
 
     float left_power = constrain(forward_power - turn_power, -1.0, 1.0);

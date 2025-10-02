@@ -8,7 +8,8 @@
 enum class ConnectionStatus {
     DISCONNECTED,
     CONNECTED,
-    RECONNECTING
+    RECONNECTING,
+    CONNECTION_LOST_PERMANENTLY
 };
 
 class WebSocketManager {
