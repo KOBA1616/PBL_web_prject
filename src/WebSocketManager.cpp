@@ -44,27 +44,8 @@ void WebSocketManager::begin() {
 void WebSocketManager::loop() {
     websocketsServer_.loop();
     checkHeartbeat();
-
-    if (connection_status_ == ConnectionStatus::RECONNECTING) {
-        unsigned long current_time = millis();
-        if (current_time - last_reconnection_time_ > RECONNECT_INTERVAL_MS) {
-            if (reconnection_attempts_ < MAX_RECONNECT_ATTEMPTS) {
-                reconnection_attempts_++;
-                last_reconnection_time_ = current_time;
-
-                char buffer[64];
-                snprintf(buffer, sizeof(buffer), "通信ロスト。再接続試行中... (%d/%d)", reconnection_attempts_, MAX_RECONNECT_ATTEMPTS);
-                Serial.printf("[WSS] %s\n", buffer);
-                broadcastStatusResponse(buffer);
-
-            } else {
-                Serial.println("[WSS] Reconnection failed after multiple attempts. Triggering emergency stop.");
-                broadcastStatusResponse("再接続に失敗しました。緊急停止します。");
-                connection_status_ = ConnectionStatus::DISCONNECTED;
-                motorController_.setMotorState(MotorState::EMERGENCY_STOP);
-            }
-        }
-    }
+    // The RECONNECTING logic has been removed as per the new requirements.
+    // Disconnects are now treated as a hard stop.
 }
 
 ConnectionStatus WebSocketManager::getConnectionStatus() {
@@ -93,24 +74,15 @@ void WebSocketManager::handleClientConnected(uint8_t num) {
     Serial.printf("[WSS] Client #%u connected from %s\n", num, ip.toString().c_str());
     last_pong_times_[num] = millis();
 
-    const char* statusMessage;
-    if (connection_status_ == ConnectionStatus::RECONNECTING) {
-        Serial.println("[WSS] Reconnected successfully.");
-        motorController_.setMotorState(MotorState::RUNNING); // Restore full motor control
-        statusMessage = "再接続に成功しました。";
-    } else {
-        statusMessage = "サーバーに接続しました。";
-        // If this is the first connection and we are not calibrated, start blinking the motor LED.
-        if (!motorController_.isCalibrated()) {
-            motorController_.setLedMode(LedMode::BLINK_SLOW);
-        }
-    }
+    // Per requirements, any new connection (including refresh/reconnect) should
+    // put the system into a safe, idle state, requiring a new "START" command.
+    motorController_.stopMotors(); // This sets state to STOPPED and LED to BLINK_SLOW.
 
     connection_status_ = ConnectionStatus::CONNECTED;
     reconnection_attempts_ = 0; // Reset counter on any new connection
 
     // Send the full system status to everyone
-    broadcastSystemStatus(statusMessage);
+    broadcastSystemStatus("サーバーに接続しました。STARTを押して開始してください。");
 }
 
 void WebSocketManager::handleClientDisconnected(uint8_t num) {
@@ -118,33 +90,27 @@ void WebSocketManager::handleClientDisconnected(uint8_t num) {
     last_pong_times_[num] = 0;
 
     if (controller_active_ && num == controller_num_) {
-        Serial.println("[WSS] Controller has disconnected. Attempting to reconnect...");
-        connection_status_ = ConnectionStatus::RECONNECTING;
-        reconnection_attempts_ = 1; // Start with attempt #1
-        last_reconnection_time_ = millis();
+        Serial.println("[WSS] Controller has disconnected. Stopping motors.");
+        motorController_.stopMotors(); // Treat disconnect as a full stop.
 
-        motorController_.setMotorState(MotorState::REDUCED_POWER); // Switch to reduced power
-
-        // Release control so the same or a new client can take over
+        // Release control so a new client can take over
         controller_active_ = false;
         controller_num_ = NO_CONTROLLER;
+    }
 
-        // Note: We don't send a message here as the client is gone.
-    } else {
-        // If a non-controlling client disconnects, we don't need to do anything special.
-        // If this was the last client, the status will naturally become DISCONNECTED
-        // if no one else is connected, but we'll check that in the heartbeat.
-        bool is_any_client_connected = false;
-        for(int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
-            if (websocketsServer_.remoteIP(i) != (uint32_t)0) {
-                is_any_client_connected = true;
-                break;
-            }
+    // Check if any clients are left
+    bool is_any_client_connected = false;
+    for(int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
+        if (websocketsServer_.remoteIP(i) != (uint32_t)0) {
+            is_any_client_connected = true;
+            break;
         }
-        if (!is_any_client_connected) {
-            connection_status_ = ConnectionStatus::DISCONNECTED;
-            Serial.println("[WSS] Last client disconnected. Status is now DISCONNECTED.");
-        }
+    }
+    if (!is_any_client_connected) {
+        connection_status_ = ConnectionStatus::DISCONNECTED;
+        Serial.println("[WSS] Last client disconnected. Status is now DISCONNECTED.");
+        // The motor is already stopped by the controller's logic, but we can call it again to be safe.
+        motorController_.stopMotors();
     }
 }
 

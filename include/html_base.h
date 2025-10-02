@@ -37,15 +37,17 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
             <svg id="joystick-svg" width="100%" height="100%" viewBox="0 0 200 200">
                 <!--
                   ジョイスティックの操作エリアの背景です。
-                  灰色: 前後移動 / 緑色: 旋回
-                  その場旋回は、ジョイスティックを左右の端（緑色のエリア）まで大きく倒し、
-                  上下の動きを小さくすることで作動します (純粋な旋回運動になります)。
-                  それ以外の場合は、斜め移動として扱われます。
+                  灰色 (150°): 前後移動（斜め移動を含む）
+                  緑色 (30°): その場旋回
+                  前後の移動範囲は縦方向を中心に150°の扇形です。
+                  左右の端にある緑色のエリア（30°）は、純粋な旋回操作に使います。
                 -->
-                <path id="joystick-forward" d="M100,100 L50,13 A100,100 0 0,0 150,13 Z" fill="gray"/>
-                <path id="joystick-backward" d="M100,100 L150,187 A100,100 0 0,0 50,187 Z" fill="gray"/>
-                <path id="joystick-left" d="M100,100 L50,187 A100,100 0 0,0 50,13 Z" fill="green"/>
-                <path id="joystick-right" d="M100,100 L150,13 A100,100 0 0,0 150,187 Z" fill="green"/>
+                <!-- 150-degree sectors for forward/backward (gray) -->
+                <path id="joystick-forward" d="M100,100 L3.4,74.1 A100,100 0 0,0 196.6,74.1 Z" fill="gray"/>
+                <path id="joystick-backward" d="M100,100 L196.6,125.9 A100,100 0 0,0 3.4,125.9 Z" fill="gray"/>
+                <!-- 30-degree sectors for turning (green) -->
+                <path id="joystick-left" d="M100,100 L3.4,125.9 A100,100 0 0,0 3.4,74.1 Z" fill="green"/>
+                <path id="joystick-right" d="M100,100 L196.6,74.1 A100,100 0 0,0 196.6,125.9 Z" fill="green"/>
             </svg>
             <div id="joystick-handle"></div>
         </div>
