@@ -136,13 +136,20 @@ void updateLedStatus() {
     }
 
     // --- White LED 2: Motor Status ---
-    // The motor LED indicates a "ready" state.
-    // It should be solid ON only when the client is connected AND the ESCs are calibrated.
-    if (conn_status == ConnectionStatus::CONNECTED && motorController.isCalibrated()) {
-        digitalWrite(LED_WHITE_MOTOR_PIN, HIGH);
+    bool is_ready_to_run = (conn_status == ConnectionStatus::CONNECTED && motorController.isCalibrated());
+
+    if (!is_ready_to_run) {
+        digitalWrite(LED_WHITE_MOTOR_PIN, LOW); // OFF: Not connected or not calibrated
     } else {
-        // In all other cases (disconnected, connecting, or not calibrated), the LED is off.
-        digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
+        // If ready, LED state depends on motor activity
+        if (motor_state == MotorState::RUNNING) {
+            digitalWrite(LED_WHITE_MOTOR_PIN, HIGH); // SOLID ON: Motor is running
+        } else if (motor_state == MotorState::STOPPED) {
+            digitalWrite(LED_WHITE_MOTOR_PIN, slow_blink_state); // BLINKING: Ready, but stopped
+        } else {
+            // OFF for any other state (e.g., reduced power)
+            digitalWrite(LED_WHITE_MOTOR_PIN, LOW);
+        }
     }
 }
 
