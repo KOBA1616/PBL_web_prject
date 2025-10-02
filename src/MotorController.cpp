@@ -2,9 +2,10 @@
 #include <Arduino.h> // For Serial, delay, map, constrain
 
 // Constructor
-MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin)
+MotorController::MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin, int emergency_stop_pin)
     : left_motor_pin_(left_motor_pin), left_motor_reverse_pin_(left_motor_reverse_pin),
-      right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin) {
+      right_motor_pin_(right_motor_pin), right_motor_reverse_pin_(right_motor_reverse_pin),
+      emergency_stop_pin_(emergency_stop_pin) { // ★ 追加: emergency_stop_pin を初期化
     // Call reset() to initialize all state variables
     reset();
 }
@@ -154,6 +155,17 @@ void MotorController::stopMotors() {
 // Emergency stop (immediate and locking)
 void MotorController::emergencyStop() {
     setMotorState(MotorState::EMERGENCY_STOP);
+}
+
+// ★ 追加: Check the physical emergency stop button
+void MotorController::checkEmergencyButton() {
+    // The pin is configured as INPUT_PULLUP, so LOW means the button is pressed.
+    if (digitalRead(emergency_stop_pin_) == LOW) {
+        if (motor_state_ != MotorState::EMERGENCY_STOP) {
+            Serial.println("[MOTOR] Physical emergency stop button pressed!");
+            emergencyStop();
+        }
+    }
 }
 
 // Update loop for smoothing and state checks
