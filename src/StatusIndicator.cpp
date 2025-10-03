@@ -70,7 +70,7 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
                 break;
 
             case ConnectionStatus::RECONNECTING:
-                motor_led = false;
+                motor_led = blink_state_; // Slow blink (500ms) per spec
                 comm_led = fast_blink_state_; // Fast blink (150ms) per spec
                 break;
 

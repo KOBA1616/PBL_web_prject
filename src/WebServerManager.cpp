@@ -91,6 +91,8 @@ void WebServerManager::handleControl() {
                 }
             } else if (strcmp(action, "stop") == 0) {
                 Serial.println("[HTTP] Stopping motors...");
+                // Normal stop: Transition to STOPPED state
+                // Joystick input will be ignored until START is pressed again
                 motorController_.stopMotors();
                 server_.send(200, "application/json", "{\"status\":\"モーターは停止しました。再開するにはSTARTを押してください。\"}");
             } else {

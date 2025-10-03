@@ -141,18 +141,24 @@ void WebSocketManager::handleClientDisconnected(uint8_t num) {
     Serial.printf("[WSS] Client #%u disconnected.\n", num);
     last_pong_times_[num] = 0;
 
-    if (controller_active_ && num == controller_num_) {
+    // Check if this was the active controller
+    bool was_controller = (controller_active_ && num == controller_num_);
+    
+    if (was_controller) {
         Serial.println("[WSS] Controller has disconnected. Starting reconnection timeout.");
         connection_status_ = ConnectionStatus::RECONNECTING;
         reconnection_attempts_ = 0;
         last_reconnection_time_ = millis(); // Start the timer now
         motorController_.setMotorState(MotorState::REDUCED_POWER); // 30% power during reconnection
         broadcastStatusResponse("コントローラーとの接続が切れました。再接続を試みます。");
-
-        // We don't release control immediately, we wait for the timeout.
+        
+        // IMPORTANT: Do NOT check for other clients here if controller disconnected
+        // We must maintain RECONNECTING state for the timeout mechanism to work
+        // The timeout will trigger emergency stop after 6 seconds
+        return; // Exit early to prevent state overwrite
     }
 
-    // Check if any clients are left
+    // Check if any clients are left (only if non-controller disconnected)
     bool is_any_client_connected = false;
     for(int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
         if (websocketsServer_.remoteIP(i) != (uint32_t)0) {
@@ -160,9 +166,10 @@ void WebSocketManager::handleClientDisconnected(uint8_t num) {
             break;
         }
     }
-    if (!is_any_client_connected) {
+    
+    if (!is_any_client_connected && connection_status_ != ConnectionStatus::RECONNECTING) {
+        // All clients disconnected and we're not waiting for reconnection
         connection_status_ = ConnectionStatus::DISCONNECTED;
-        // If we were trying to reconnect, but the last client left, we are now fully disconnected.
         reconnection_attempts_ = 0;
         controller_active_ = false;
         controller_num_ = NO_CONTROLLER;
@@ -226,7 +233,9 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         }
     } else if (strcmp(action, ACTION_STOP) == 0) {
         Serial.println("[WSS] Received stop command.");
-        motorController_.stopMotors(); // Normal stop, not emergency
+        // Normal stop: Transition to STOPPED state
+        // Joystick input will be ignored until START is pressed again
+        motorController_.stopMotors();
         broadcastSystemStatus("モーターは停止しました。再開するにはSTARTを押してください。");
     } else if (strcmp(action, ACTION_START) == 0) {
         // Case 1: Not yet calibrated (first run only). Perform initial calibration.
