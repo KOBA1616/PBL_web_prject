@@ -56,6 +56,12 @@ const char js_core[] PROGMEM = R"JS(
             console.log('Joystick control initialized');
             statusDisplay.textContent = 'Ready. Press START to begin.';
             
+            // Hide connection overlay on page load
+            const connectionOverlay = document.getElementById('connection-overlay');
+            if (connectionOverlay) {
+                connectionOverlay.classList.add('hidden');
+            }
+            
             // Setup button event listeners
             if (startButton) {
                 startButton.addEventListener('click', () => sendControlCommand('start'));

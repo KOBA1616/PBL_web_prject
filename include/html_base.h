@@ -35,16 +35,26 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
     <div class="controls" id="joystick-container">
         <div id="joystick-base">
             <svg id="joystick-background" viewBox="0 0 300 300" preserveAspectRatio="none">
-                <!-- Forward/Backward zone (top and bottom) - Gray -->
-                <path d="M 150,0 L 300,150 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
-                <path d="M 150,0 L 0,150 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
-                <path d="M 150,300 L 300,150 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
-                <path d="M 150,300 L 0,150 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
-                <!-- Left/Right turn zone (left and right) - Green -->
-                <path d="M 0,150 L 150,0 L 150,150 Z" fill="rgba(100, 200, 100, 0.3)" />
-                <path d="M 0,150 L 150,300 L 150,150 Z" fill="rgba(100, 200, 100, 0.3)" />
-                <path d="M 300,150 L 150,0 L 150,150 Z" fill="rgba(100, 200, 100, 0.3)" />
-                <path d="M 300,150 L 150,300 L 150,150 Z" fill="rgba(100, 200, 100, 0.3)" />
+                <!-- Deadzone circle (15% radius) - Light gray -->
+                <circle cx="150" cy="150" r="22.5" fill="rgba(200, 200, 200, 0.5)" />
+                
+                <!-- Forward/Backward zones (vertical) - Gray -->
+                <path d="M 150,0 A 150,150 0 0,1 189.5,11.3 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
+                <path d="M 150,0 A 150,150 0 0,0 110.5,11.3 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
+                <path d="M 150,300 A 150,150 0 0,0 189.5,288.7 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
+                <path d="M 150,300 A 150,150 0 0,1 110.5,288.7 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
+                
+                <!-- Turn zones (±15° from horizontal, 70% radius and beyond) - Green -->
+                <!-- Right turn zone (outer ring only) -->
+                <path d="M 255,150 A 105,105 0 0,1 248.3,177.5 L 178,165 A 45,45 0 0,0 195,150 Z" fill="rgba(100, 200, 100, 0.5)" />
+                <path d="M 255,150 A 105,105 0 0,0 248.3,122.5 L 178,135 A 45,45 0 0,1 195,150 Z" fill="rgba(100, 200, 100, 0.5)" />
+                
+                <!-- Left turn zone (outer ring only) -->
+                <path d="M 45,150 A 105,105 0 0,0 51.7,177.5 L 122,165 A 45,45 0 0,1 105,150 Z" fill="rgba(100, 200, 100, 0.5)" />
+                <path d="M 45,150 A 105,105 0 0,1 51.7,122.5 L 122,135 A 45,45 0 0,0 105,150 Z" fill="rgba(100, 200, 100, 0.5)" />
+                
+                <!-- Turn threshold circle (70% radius) - Thin line -->
+                <circle cx="150" cy="150" r="105" fill="none" stroke="rgba(100, 200, 100, 0.4)" stroke-width="2" stroke-dasharray="5,5" />
             </svg>
             <div id="joystick-handle"></div>
         </div>

@@ -65,25 +65,55 @@ const char js_joystick[] PROGMEM = R"JS(
                 let normalizedX = Math.round((x / maxDisplacement) * 100);
                 let normalizedY = Math.round((-y / maxDisplacement) * 100);
 
-                // Zone detection with deadzone
-                const DEADZONE_THRESHOLD = 0.15;
-                let angle = Math.atan2(-y, x);
+                // Zone detection with deadzone and turn threshold
+                const DEADZONE_THRESHOLD = 0.15;        // 15% deadzone
+                const TURN_THRESHOLD = 0.70;            // 70% minimum distance for turns
+                let angle = Math.atan2(-y, x);          // Angle in radians
+                let normalizedDistance = distance / maxDisplacement;
                 let zone = '';
                 let statusText = '停止中';
                 
-                if (distance > maxDisplacement * DEADZONE_THRESHOLD) {
-                    if (angle >= -Math.PI / 4 && angle < Math.PI / 4) {
-                        zone = 'right';
-                        statusText = '右旋回';
-                    } else if (angle >= Math.PI / 4 && angle < 3 * Math.PI / 4) {
-                        zone = 'forward';
-                        statusText = '前進';
-                    } else if (angle >= -3 * Math.PI / 4 && angle < -Math.PI / 4) {
-                        zone = 'backward';
-                        statusText = '後退';
+                if (normalizedDistance > DEADZONE_THRESHOLD) {
+                    // Convert angle to degrees for easier calculation
+                    let angleDeg = angle * 180 / Math.PI;
+                    
+                    // Determine zone based on angle and distance
+                    // Turn zones: ±15° from horizontal (left/right) AND distance >= 70%
+                    if (normalizedDistance >= TURN_THRESHOLD) {
+                        if (angleDeg >= -15 && angleDeg < 15) {
+                            zone = 'right';
+                            statusText = '右旋回';
+                        } else if (angleDeg >= 165 || angleDeg < -165) {
+                            zone = 'left';
+                            statusText = '左旋回';
+                        } else if (angleDeg >= 15 && angleDeg < 165) {
+                            zone = 'forward';
+                            statusText = '前進';
+                        } else if (angleDeg >= -165 && angleDeg < -15) {
+                            zone = 'backward';
+                            statusText = '後退';
+                        }
                     } else {
-                        zone = 'left';
-                        statusText = '左旋回';
+                        // Distance < 70%: only forward/backward
+                        if (angleDeg >= -90 && angleDeg < 90) {
+                            if (angleDeg >= -15 && angleDeg < 15) {
+                                // Too close to horizontal but < 70%, treat as forward
+                                zone = 'forward';
+                                statusText = '前進';
+                            } else {
+                                zone = 'forward';
+                                statusText = '前進';
+                            }
+                        } else {
+                            if (angleDeg >= 165 || angleDeg < -165) {
+                                // Too close to horizontal but < 70%, treat as backward
+                                zone = 'backward';
+                                statusText = '後退';
+                            } else {
+                                zone = 'backward';
+                                statusText = '後退';
+                            }
+                        }
                     }
                     statusDisplay.textContent = statusText;
                 }
