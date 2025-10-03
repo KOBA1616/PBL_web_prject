@@ -11,7 +11,7 @@ const char js_joystick[] PROGMEM = R"JS(
 
         let isDragging = false;
         let joystickCenterX, joystickCenterY;
-        let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2;
+        let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2;  // 300/2 - 120/2 = 90px
         let lastSentTime = 0;
         const sendInterval = 50;
 
@@ -77,7 +77,7 @@ const char js_joystick[] PROGMEM = R"JS(
                 // Zone detection with deadzone and turn threshold
                 const DEADZONE_THRESHOLD = 0.15;        // 15% deadzone
                 const TURN_THRESHOLD = 0.70;            // 70% minimum distance for turns
-                let angle = Math.atan2(-y, x);          // Angle in radians
+                let angle = Math.atan2(y, x);           // Angle in radians (unit circle: 0°=right, 90°=up, 180°=left, -90°=down)
                 let normalizedDistance = distance / maxDisplacement;
                 let zone = '';
                 let statusText = '停止中';
@@ -87,41 +87,32 @@ const char js_joystick[] PROGMEM = R"JS(
                     let angleDeg = angle * 180 / Math.PI;
                     
                     // Determine zone based on angle and distance
-                    // Turn zones: ±15° from horizontal (left/right) AND distance >= 70%
                     if (normalizedDistance >= TURN_THRESHOLD) {
-                        if (angleDeg >= -15 && angleDeg < 15) {
+                        // Distance >= 70%: Turn zones enabled
+                        // Turn zones: ±15° from horizontal (right=0°, left=180°)
+                        if (angleDeg >= -15 && angleDeg <= 15) {
                             zone = 'right';
                             statusText = '右旋回';
-                        } else if (angleDeg >= 165 || angleDeg < -165) {
+                        } else if ((angleDeg >= 165 && angleDeg <= 180) || (angleDeg >= -180 && angleDeg <= -165)) {
                             zone = 'left';
                             statusText = '左旋回';
-                        } else if (angleDeg >= 15 && angleDeg < 165) {
+                        } else if (angleDeg > 15 && angleDeg < 165) {
                             zone = 'forward';
                             statusText = '前進';
-                        } else if (angleDeg >= -165 && angleDeg < -15) {
+                        } else if (angleDeg > -165 && angleDeg < -15) {
                             zone = 'backward';
                             statusText = '後退';
                         }
                     } else {
-                        // Distance < 70%: only forward/backward
-                        if (angleDeg >= -90 && angleDeg < 90) {
-                            if (angleDeg >= -15 && angleDeg < 15) {
-                                // Too close to horizontal but < 70%, treat as forward
-                                zone = 'forward';
-                                statusText = '前進';
-                            } else {
-                                zone = 'forward';
-                                statusText = '前進';
-                            }
+                        // Distance < 70%: Forward/backward only (no turns)
+                        // Upper half-circle (0° to 180°) = forward
+                        // Lower half-circle (-180° to 0°) = backward
+                        if (angleDeg >= 0 && angleDeg <= 180) {
+                            zone = 'forward';
+                            statusText = '前進';
                         } else {
-                            if (angleDeg >= 165 || angleDeg < -165) {
-                                // Too close to horizontal but < 70%, treat as backward
-                                zone = 'backward';
-                                statusText = '後退';
-                            } else {
-                                zone = 'backward';
-                                statusText = '後退';
-                            }
+                            zone = 'backward';
+                            statusText = '後退';
                         }
                     }
                     statusDisplay.textContent = statusText;

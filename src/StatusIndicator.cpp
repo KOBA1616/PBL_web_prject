@@ -37,7 +37,7 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
 
     // Priority 1: Calibration in progress
     if (is_calibrating) {
-        motor_led = fast_blink_state_;
+        motor_led = true;  // Solid ON during calibration (1st START button press)
         comm_led = true;
         emergency_led = false;
     }

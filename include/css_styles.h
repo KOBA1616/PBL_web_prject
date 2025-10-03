@@ -113,13 +113,13 @@ const char css_styles[] PROGMEM = R"CSS(
             pointer-events: none;
         }
         #joystick-handle {
-            width: 150px;
-            height: 150px;
+            width: 120px;
+            height: 120px;
             background-color: #555555;
             border-radius: 50%;
             position: absolute;
-            top: 75px;
-            left: 75px;
+            top: 90px;
+            left: 90px;
             cursor: grab;
             box-shadow: inset 0 0 5px rgba(0,0,0,0.3);
             z-index: 10;
