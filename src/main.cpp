@@ -5,7 +5,7 @@
 #include "WebSocketManager.h"
 #include "StatusIndicator.h"
 
-const char *AP_SSID = "PBL_server_ws";
+const char *AP_SSID = "PBL_server";
 const char *AP_PASSWORD = "PBL_pass";
 
 // GPIO definitions
@@ -77,6 +77,7 @@ void loop() {
     statusIndicator.update(
         webSocketManager.getConnectionStatus(),
         motorController.getMotorState(),
-        motorController.isCalibrating()
+        motorController.isCalibrating(),
+        webServerManager.hasHttpAccess()
     );
 }

@@ -15,7 +15,7 @@ void StatusIndicator::set_led(int pin, bool on) {
     digitalWrite(pin, on ? HIGH : LOW);
 }
 
-void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_state, bool is_calibrating) {
+void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_state, bool is_calibrating, bool http_accessed) {
     unsigned long current_time = millis();
 
     // Update standard blink state (500ms cycle)
@@ -37,7 +37,7 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
 
     // Priority 1: Calibration in progress
     if (is_calibrating) {
-        motor_led = true;  // Solid ON during calibration (1st START button press)
+        motor_led = fast_blink_state_;  // Fast blink (150ms) during calibration
         comm_led = true;
         emergency_led = false;
     }
@@ -60,7 +60,8 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
         switch (conn_status) {
             case ConnectionStatus::DISCONNECTED:
                 motor_led = false;
-                comm_led = blink_state_; // Slow blink (500ms)
+                // If HTTP accessed, turn on comm LED; otherwise blink
+                comm_led = http_accessed ? true : blink_state_;
                 break;
 
             case ConnectionStatus::RECONNECTING:

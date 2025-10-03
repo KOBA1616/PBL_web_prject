@@ -2,7 +2,11 @@
 #include <ArduinoJson.h>
 
 WebServerManager::WebServerManager(MotorController& motorController) 
-    : server_(80), motorController_(motorController) {
+    : server_(80), motorController_(motorController), http_accessed_(false) {
+}
+
+bool WebServerManager::hasHttpAccess() const {
+    return http_accessed_;
 }
 
 void WebServerManager::begin() {
@@ -22,6 +26,8 @@ void WebServerManager::setupRoutes() {
 }
 
 void WebServerManager::handleRoot() {
+    http_accessed_ = true;  // Mark that HTTP access has occurred
+    Serial.println("[HTTP] Root page accessed - HTTP connection established");
     String html = webContentManager_.getCompleteHTML();
     server_.send(200, "text/html; charset=utf-8", html);
 }
