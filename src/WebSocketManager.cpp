@@ -196,6 +196,13 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
             float joystick_y = doc[KEY_Y].as<float>();
             float joystick_radius = doc.containsKey(KEY_MAX_D) ? doc[KEY_MAX_D].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
             motorController_.drive(joystick_x, joystick_y, joystick_radius);
+
+            // 走行中・旋回中の状態をブロードキャスト
+            if (abs(joystick_x) > abs(joystick_y)) {
+                broadcastSystemStatus("旋回中");
+            } else {
+                broadcastSystemStatus("走行中");
+            }
         }
     } else if (strcmp(action, ACTION_STOP) == 0) {
         Serial.println("[WSS] Received stop command.");
