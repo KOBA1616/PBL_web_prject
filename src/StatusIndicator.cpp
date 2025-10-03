@@ -59,9 +59,14 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
 
         switch (conn_status) {
             case ConnectionStatus::DISCONNECTED:
-                motor_led = false;
-                // If HTTP accessed, turn on comm LED; otherwise blink
-                comm_led = http_accessed ? true : blink_state_;
+                // If HTTP accessed, turn on comm LED and start motor LED blinking
+                if (http_accessed) {
+                    comm_led = true;
+                    motor_led = blink_state_; // Blink when HTTP connected
+                } else {
+                    comm_led = blink_state_;
+                    motor_led = false;
+                }
                 break;
 
             case ConnectionStatus::RECONNECTING:

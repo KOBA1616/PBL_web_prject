@@ -11,7 +11,7 @@ const char js_joystick[] PROGMEM = R"JS(
 
         let isDragging = false;
         let joystickCenterX, joystickCenterY;
-        let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2;  // 300/2 - 120/2 = 90px
+        let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2;  // 300/2 - 96/2 = 102px
         let lastSentTime = 0;
         const sendInterval = 50;
 
