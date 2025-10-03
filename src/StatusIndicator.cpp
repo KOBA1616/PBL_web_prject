@@ -15,7 +15,7 @@ void StatusIndicator::set_led(int pin, bool on) {
     digitalWrite(pin, on ? HIGH : LOW);
 }
 
-void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_state, bool is_calibrating, bool http_accessed) {
+void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_state, bool is_calibrating, bool is_calibrated, bool http_accessed) {
     unsigned long current_time = millis();
 
     // Update standard blink state (500ms cycle)
@@ -78,9 +78,13 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
                 comm_led = true;
                 
                 if (motor_state == MotorState::RUNNING) {
-                    motor_led = true; // Solid ON when ready to run
+                    motor_led = true; // Solid ON when motors are running
+                } else if (motor_state == MotorState::REDUCED_POWER) {
+                    motor_led = blink_state_; // Slow blink (500ms) during reduced power
+                } else if (is_calibrated) {
+                    motor_led = true; // Solid ON after calibration (ready to run)
                 } else {
-                    motor_led = blink_state_; // Blink when connected but stopped
+                    motor_led = blink_state_; // Blink when connected but not calibrated
                 }
                 break;
 

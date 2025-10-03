@@ -44,6 +44,9 @@ void setup() {
         motorController.attach();
         webServerManager.begin();
         webSocketManager.begin();
+        
+        // Link WebSocket manager to WebServer for state checking
+        webServerManager.setWebSocketManager(&webSocketManager);
 
         Serial.println("Setup complete. All systems initialized.");
 
@@ -78,6 +81,7 @@ void loop() {
         webSocketManager.getConnectionStatus(),
         motorController.getMotorState(),
         motorController.isCalibrating(),
+        motorController.isCalibrated(),
         webServerManager.hasHttpAccess()
     );
 }

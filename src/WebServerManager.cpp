@@ -1,12 +1,17 @@
 #include "WebServerManager.h"
+#include "WebSocketManager.h"
 #include <ArduinoJson.h>
 
 WebServerManager::WebServerManager(MotorController& motorController) 
-    : server_(80), motorController_(motorController), http_accessed_(false) {
+    : server_(80), motorController_(motorController), webSocketManager_(nullptr), http_accessed_(false) {
 }
 
 bool WebServerManager::hasHttpAccess() const {
     return http_accessed_;
+}
+
+void WebServerManager::setWebSocketManager(WebSocketManager* wsManager) {
+    webSocketManager_ = wsManager;
 }
 
 void WebServerManager::begin() {
@@ -45,6 +50,15 @@ void WebServerManager::handleControl() {
         
         // Check if this is joystick coordinate data
         if (doc.containsKey("x") && doc.containsKey("y")) {
+            // Check if we're in reconnecting state (if WebSocket manager is available)
+            if (webSocketManager_ != nullptr) {
+                ConnectionStatus conn_status = webSocketManager_->getConnectionStatus();
+                if (conn_status == ConnectionStatus::RECONNECTING) {
+                    server_.send(403, "application/json", "{\"error\":\"再接続中はジョイスティック操作できません。\"}");
+                    return;
+                }
+            }
+            
             float x = doc["x"].as<float>();
             float y = doc["y"].as<float>();
             const char* zone = doc.containsKey("zone") ? doc["zone"].as<const char*>() : "";

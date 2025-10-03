@@ -54,13 +54,24 @@ void WebSocketManager::loop() {
             if (reconnection_attempts_ > MAX_RECONNECT_ATTEMPTS) {
                 Serial.println("[WSS] Reconnection failed after max attempts. Triggering E-STOP.");
                 connection_status_ = ConnectionStatus::CONNECTION_LOST_PERMANENTLY;
+                
+                // Emergency stop: Sets motor state to EMERGENCY_STOP and stops all motors (1100μs)
                 motorController_.emergencyStop();
-                broadcastSystemStatus("再接続に失敗しました。緊急停止します。");
+                
+                // Release controller lock - allow new connections to take control after emergency clear
+                controller_active_ = false;
+                controller_num_ = NO_CONTROLLER;
+                
+                // Note: broadcastSystemStatus is NOT called here because all clients are disconnected
+                // Emergency stop LED will indicate the condition via StatusIndicator
             } else {
                 char msg[100];
                 sprintf(msg, "接続が切れました。再接続を試みています... (%d/%d)", reconnection_attempts_, MAX_RECONNECT_ATTEMPTS);
                 Serial.println(msg);
-                broadcastStatusResponse(msg);
+                // Only broadcast if there are other connected clients (non-controller)
+                if (websocketsServer_.connectedClients(0) > 0) {
+                    broadcastStatusResponse(msg);
+                }
             }
         }
     }
@@ -96,6 +107,12 @@ void WebSocketManager::handleClientConnected(uint8_t num) {
     if (connection_status_ == ConnectionStatus::RECONNECTING) {
         Serial.println("[WSS] Reconnection successful.");
     }
+    
+    // Clear emergency stop if recovering from CONNECTION_LOST_PERMANENTLY
+    if (connection_status_ == ConnectionStatus::CONNECTION_LOST_PERMANENTLY) {
+        Serial.println("[WSS] Recovering from connection loss. Clearing emergency stop.");
+        motorController_.clearEmergencyStop();
+    }
 
     // Reset all connection-related state variables
     connection_status_ = ConnectionStatus::CONNECTED;
@@ -129,7 +146,7 @@ void WebSocketManager::handleClientDisconnected(uint8_t num) {
         connection_status_ = ConnectionStatus::RECONNECTING;
         reconnection_attempts_ = 0;
         last_reconnection_time_ = millis(); // Start the timer now
-        motorController_.stopMotors(); // Go to a safe, stopped state while waiting
+        motorController_.setMotorState(MotorState::REDUCED_POWER); // 30% power during reconnection
         broadcastStatusResponse("コントローラーとの接続が切れました。再接続を試みます。");
 
         // We don't release control immediately, we wait for the timeout.
@@ -193,6 +210,14 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
     if (strcmp(action, ACTION_JOYSTICK) == 0) {
         // Note: This path is for WebSocket control (legacy)
         // Current implementation uses HTTP POST via WebServerManager
+        
+        // Reject joystick input during reconnection (REDUCED_POWER state)
+        // The last joystick input is maintained at 30% power automatically
+        if (connection_status_ == ConnectionStatus::RECONNECTING) {
+            sendErrorResponse(num, "再接続中はジョイスティック操作できません。");
+            return;
+        }
+        
         if (motorController_.getMotorState() != MotorState::EMERGENCY_STOP) {
             float joystick_x = doc[KEY_X].as<float>();
             float joystick_y = doc[KEY_Y].as<float>();
@@ -227,9 +252,14 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
 }
 
 bool WebSocketManager::checkControlPermission(uint8_t num) {
+    // If controller is active (including RECONNECTING state), only the controller can send commands
     if (controller_active_ && num != controller_num_) {
-        return false; // Another client is in control
+        Serial.printf("[WSS] Client #%u denied: Controller #%u is active (status=%d)\n", 
+                      num, controller_num_, static_cast<int>(connection_status_));
+        return false; // Another client is in control (or reconnecting)
     }
+    
+    // If no controller is active, this client can take control
     if (!controller_active_) {
         Serial.printf("[WSS] Client #%u has taken control.\n", num);
         controller_active_ = true;

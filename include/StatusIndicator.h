@@ -14,7 +14,7 @@ class StatusIndicator {
 public:
     StatusIndicator();
     void begin();
-    void update(ConnectionStatus conn_status, MotorState motor_state, bool is_calibrating, bool http_accessed);
+    void update(ConnectionStatus conn_status, MotorState motor_state, bool is_calibrating, bool is_calibrated, bool http_accessed);
 
 private:
     unsigned long last_blink_time_ = 0;
