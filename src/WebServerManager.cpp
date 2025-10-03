@@ -57,15 +57,22 @@ void WebServerManager::handleControl() {
             
             if (strcmp(action, "start") == 0) {
                 if (!motorController_.isCalibrated()) {
+                    Serial.println("[HTTP] Starting calibration...");
                     motorController_.calibrateESCs();
-                    server_.send(200, "application/json", "{\"status\":\"Calibration complete\"}");
+                    server_.send(200, "application/json", "{\"status\":\"キャリブレーション完了。操作可能です。\"}");
+                } else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
+                    Serial.println("[HTTP] Clearing emergency stop...");
+                    motorController_.clearEmergencyStop();
+                    server_.send(200, "application/json", "{\"status\":\"緊急停止を解除しました。再度STARTを押してください。\"}");
                 } else {
+                    Serial.println("[HTTP] Resuming operation...");
                     motorController_.resume();
-                    server_.send(200, "application/json", "{\"status\":\"Motors started\"}");
+                    server_.send(200, "application/json", "{\"status\":\"操作を再開しました。\"}");
                 }
             } else if (strcmp(action, "stop") == 0) {
+                Serial.println("[HTTP] Stopping motors...");
                 motorController_.stopMotors();
-                server_.send(200, "application/json", "{\"status\":\"Motors stopped\"}");
+                server_.send(200, "application/json", "{\"status\":\"モーターは停止しました。再開するにはSTARTを押してください。\"}");
             } else {
                 server_.send(400, "application/json", "{\"error\":\"Unknown action\"}");
             }

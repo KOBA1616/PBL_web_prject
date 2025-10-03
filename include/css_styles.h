@@ -97,30 +97,32 @@ const char css_styles[] PROGMEM = R"CSS(
         #joystick-base {
             width: 300px;
             height: 300px;
-            background-color: transparent; /* SVG provides the background */
+            background-color: #cccccc;
             border-radius: 50%;
             position: relative;
+            margin: 50px auto;
             box-shadow: 0 0 10px rgba(0,0,0,0.2);
+            overflow: hidden;
         }
-        #joystick-svg {
+        #joystick-background {
             position: absolute;
             top: 0;
             left: 0;
             width: 100%;
             height: 100%;
-            z-index: 1; /* Behind the handle */
+            pointer-events: none;
         }
         #joystick-handle {
-            width: 112.5px;
-            height: 112.5px;
+            width: 150px;
+            height: 150px;
             background-color: #555555;
             border-radius: 50%;
             position: absolute;
-            top: 93.75px;
-            left: 93.75px;
+            top: 75px;
+            left: 75px;
             cursor: grab;
             box-shadow: inset 0 0 5px rgba(0,0,0,0.3);
-            z-index: 2; /* On top of the SVG */
+            z-index: 10;
         }
         #joystick-status {
             margin-top: 15px;

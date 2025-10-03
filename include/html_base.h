@@ -34,22 +34,17 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
 
     <div class="controls" id="joystick-container">
         <div id="joystick-base">
-            <svg id="joystick-svg" width="100%" height="100%" viewBox="0 0 200 200">
-                <!--
-                  ジョイスティックの操作エリアの背景です。
-                  灰色(#E0E0E0): 前後移動
-                  緑色(#90EE90): その場旋回
-                  旋回エリアは左右±15°、半径70%以上の領域です。
-                -->
-                <!-- Base area (light gray) -->
-                <circle cx="100" cy="100" r="100" fill="#E0E0E0"/>
-
-                <!-- Turning zones (green) -->
-                <path d="M 196.6,74.1 A 100,100 0 0,1 196.6,125.9 L 167.6,118.1 A 70,70 0 0,0 167.6,81.9 Z" fill="#90EE90"/>
-                <path d="M 3.4,125.9 A 100,100 0 0,1 3.4,74.1 L 32.4,81.9 A 70,70 0 0,0 32.4,118.1 Z" fill="#90EE90"/>
-
-                <!-- Center area (now also light gray) -->
-                <circle cx="100" cy="100" r="70" fill="#E0E0E0"/>
+            <svg id="joystick-background" viewBox="0 0 300 300" preserveAspectRatio="none">
+                <!-- Forward/Backward zone (top and bottom) - Gray -->
+                <path d="M 150,0 L 300,150 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
+                <path d="M 150,0 L 0,150 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
+                <path d="M 150,300 L 300,150 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
+                <path d="M 150,300 L 0,150 L 150,150 Z" fill="rgba(150, 150, 150, 0.3)" />
+                <!-- Left/Right turn zone (left and right) - Green -->
+                <path d="M 0,150 L 150,0 L 150,150 Z" fill="rgba(100, 200, 100, 0.3)" />
+                <path d="M 0,150 L 150,300 L 150,150 Z" fill="rgba(100, 200, 100, 0.3)" />
+                <path d="M 300,150 L 150,0 L 150,150 Z" fill="rgba(100, 200, 100, 0.3)" />
+                <path d="M 300,150 L 150,300 L 150,150 Z" fill="rgba(100, 200, 100, 0.3)" />
             </svg>
             <div id="joystick-handle"></div>
         </div>
