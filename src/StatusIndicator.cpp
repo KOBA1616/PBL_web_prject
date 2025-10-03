@@ -24,8 +24,8 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
         last_blink_time_ = current_time;
     }
 
-    // Update fast blink state (100ms cycle for calibration)
-    if (current_time - last_fast_blink_time_ > 100) {
+    // Update fast blink state (150ms cycle for calibration and reconnecting)
+    if (current_time - last_fast_blink_time_ > 150) {
         fast_blink_state_ = !fast_blink_state_;
         last_fast_blink_time_ = current_time;
     }
@@ -60,12 +60,12 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
         switch (conn_status) {
             case ConnectionStatus::DISCONNECTED:
                 motor_led = false;
-                comm_led = blink_state_;
+                comm_led = blink_state_; // Slow blink (500ms)
                 break;
 
             case ConnectionStatus::RECONNECTING:
                 motor_led = false;
-                comm_led = blink_state_;
+                comm_led = fast_blink_state_; // Fast blink (150ms) per spec
                 break;
 
             case ConnectionStatus::CONNECTED:
