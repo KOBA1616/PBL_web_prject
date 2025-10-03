@@ -12,9 +12,15 @@ public:
     static constexpr int LED_WHITE_MOTOR_PIN_SI = 8;
     static constexpr int LED_RED_EMERGENCY_PIN_SI = 9;
     
-    // Blink timing constants
-    static constexpr unsigned long BLINK_INTERVAL_MS = 500;      // Normal blink (500ms)
-    static constexpr unsigned long FAST_BLINK_INTERVAL_MS = 150; // Fast blink (150ms)
+    // LED brightness control (PWM 0-255)
+    static constexpr int WHITE_LED_BRIGHTNESS = 38;  // ~15% brightness (255 * 0.15)
+    static constexpr int RED_LED_BRIGHTNESS = 255;   // 100% brightness
+    
+    // Blink timing constants - separate ON/OFF times for better visibility
+    static constexpr unsigned long BLINK_ON_MS = 500;           // Normal blink ON time
+    static constexpr unsigned long BLINK_OFF_MS = 500;          // Normal blink OFF time
+    static constexpr unsigned long FAST_BLINK_ON_MS = 300;      // Fast blink ON time (longer)
+    static constexpr unsigned long FAST_BLINK_OFF_MS = 200;     // Fast blink OFF time (shorter)
     
     StatusIndicator();
     void begin();

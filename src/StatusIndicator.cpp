@@ -14,21 +14,31 @@ void StatusIndicator::begin() {
 }
 
 void StatusIndicator::set_led(int pin, bool on) {
-    digitalWrite(pin, on ? HIGH : LOW);
+    // Use PWM for white LEDs to reduce brightness, full brightness for red LED
+    if (pin == LED_RED_EMERGENCY_PIN_SI) {
+        digitalWrite(pin, on ? HIGH : LOW);
+    } else {
+        // White LEDs with PWM brightness control
+        analogWrite(pin, on ? WHITE_LED_BRIGHTNESS : 0);
+    }
 }
 
 // Update blink states based on timing
 void StatusIndicator::updateBlinkStates() {
     unsigned long current_time = millis();
 
-    // Update standard blink state (500ms cycle)
-    if (current_time - last_blink_time_ > BLINK_INTERVAL_MS) {
+    // Update standard blink state with separate ON/OFF times
+    unsigned long blink_elapsed = current_time - last_blink_time_;
+    unsigned long blink_threshold = blink_state_ ? BLINK_ON_MS : BLINK_OFF_MS;
+    if (blink_elapsed >= blink_threshold) {
         blink_state_ = !blink_state_;
         last_blink_time_ = current_time;
     }
 
-    // Update fast blink state (150ms cycle for calibration and reconnecting)
-    if (current_time - last_fast_blink_time_ > FAST_BLINK_INTERVAL_MS) {
+    // Update fast blink state with separate ON/OFF times (ON longer than OFF)
+    unsigned long fast_blink_elapsed = current_time - last_fast_blink_time_;
+    unsigned long fast_blink_threshold = fast_blink_state_ ? FAST_BLINK_ON_MS : FAST_BLINK_OFF_MS;
+    if (fast_blink_elapsed >= fast_blink_threshold) {
         fast_blink_state_ = !fast_blink_state_;
         last_fast_blink_time_ = current_time;
     }
@@ -47,7 +57,7 @@ void StatusIndicator::calculateLEDStates(
 
     // Priority 1: Calibration in progress
     if (is_calibrating) {
-        motor_led = fast_blink_state_;  // Fast blink (150ms) during calibration
+        motor_led = fast_blink_state_;  // Fast blink during calibration
         comm_led = true;
         emergency_led = false;
         return;
@@ -91,12 +101,14 @@ void StatusIndicator::calculateLEDStates(
             comm_led = true;
             
             if (motor_state == MotorState::RUNNING) {
-                motor_led = true; // Solid ON when motors are running (immediately controllable)
+                motor_led = true; // Solid ON when motors are running
             } else if (motor_state == MotorState::REDUCED_POWER) {
                 motor_led = blink_state_; // Slow blink (500ms) during reduced power
+            } else if (motor_state == MotorState::STOPPED && is_calibrated) {
+                // Calibration complete and ready for operation - turn ON
+                motor_led = true; // Solid ON when calibrated and ready to operate
             } else {
-                // STOPPED or other states: blink regardless of calibration status
-                // Motor LED ON only when RUNNING (user can immediately control motors)
+                // STOPPED but not calibrated yet - blink
                 motor_led = blink_state_; // Blink when not immediately controllable
             }
             break;

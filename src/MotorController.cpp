@@ -71,29 +71,52 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
     is_calibrating_ = true;
     Serial.println("[MOTOR] Starting ESC calibration sequence...");
 
+    // LED pins for direct control during blocking calibration
+    const int MOTOR_LED_PIN = 8;  // StatusIndicator::LED_WHITE_MOTOR_PIN_SI
+    const int LED_BRIGHTNESS = 38; // StatusIndicator::WHITE_LED_BRIGHTNESS
+    
+    // Helper lambda to blink LED during delay
+    auto blinkingDelay = [](unsigned long ms, int led_pin, int brightness) {
+        unsigned long start = millis();
+        bool led_state = false;
+        const unsigned long blink_interval = 300; // Fast blink ON time
+        const unsigned long off_interval = 200;   // Fast blink OFF time
+        unsigned long last_toggle = start;
+        
+        while (millis() - start < ms) {
+            unsigned long current = millis();
+            unsigned long threshold = led_state ? blink_interval : off_interval;
+            if (current - last_toggle >= threshold) {
+                led_state = !led_state;
+                analogWrite(led_pin, led_state ? brightness : 0);
+                last_toggle = current;
+            }
+        }
+    };
+
     leftMotor_.writeMicroseconds(max_pulse);
     rightMotor_.writeMicroseconds(max_pulse);
     leftMotorReverse_.writeMicroseconds(max_pulse);
     rightMotorReverse_.writeMicroseconds(max_pulse);
-    delay(2000);
+    blinkingDelay(2000, MOTOR_LED_PIN, LED_BRIGHTNESS);
 
     leftMotor_.writeMicroseconds(min_pulse);
     rightMotor_.writeMicroseconds(min_pulse);
     leftMotorReverse_.writeMicroseconds(min_pulse);
     rightMotorReverse_.writeMicroseconds(min_pulse);
-    delay(3000);
+    blinkingDelay(3000, MOTOR_LED_PIN, LED_BRIGHTNESS);
 
     leftMotor_.writeMicroseconds(neutral_pulse);
     rightMotor_.writeMicroseconds(neutral_pulse);
     leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
     rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
-    delay(1000);
+    blinkingDelay(1000, MOTOR_LED_PIN, LED_BRIGHTNESS);
 
     Serial.println("[MOTOR] ESC calibration sequence complete.");
     calibrated_ = true;
     is_calibrating_ = false;
+    setMotorState(MotorState::STOPPED); // Keep STOPPED state after calibration
     lastCommandTime_ = millis(); // Update to prevent immediate timeout
-    resume(); // Immediately transition to RUNNING state after calibration
 }
 
 // Drive motors based on joystick input
