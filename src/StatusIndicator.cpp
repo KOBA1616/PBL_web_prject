@@ -18,10 +18,16 @@ void StatusIndicator::set_led(int pin, bool on) {
 void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_state, bool is_calibrating) {
     unsigned long current_time = millis();
 
-    // Update blink state every 500ms for a consistent blink rate
+    // Update standard blink state (500ms cycle)
     if (current_time - last_blink_time_ > 500) {
         blink_state_ = !blink_state_;
         last_blink_time_ = current_time;
+    }
+
+    // Update fast blink state (100ms cycle)
+    if (current_time - last_fast_blink_time_ > 100) {
+        fast_blink_state_ = !fast_blink_state_;
+        last_fast_blink_time_ = current_time;
     }
 
     // Define LED states, defaulting to OFF
@@ -29,8 +35,14 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
     bool motor_led = false;
     bool comm_led = false;
 
-    // Highest priority: Emergency states override all others.
-    if (motor_state == MotorState::EMERGENCY_STOP) {
+    // Highest priority: Calibration state overrides all others for the motor LED.
+    if (is_calibrating) {
+        motor_led = fast_blink_state_; // Fast blink during calibration
+        comm_led = true;              // Assume comm is connected if calibration is happening
+        emergency_led = false;
+    }
+    // Second priority: Emergency states
+    else if (motor_state == MotorState::EMERGENCY_STOP) {
         emergency_led = true; // Red LED is always ON in any E-STOP.
         motor_led = false;    // Motor LED is always OFF in any E-STOP.
 
@@ -43,7 +55,7 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
             comm_led = false; // Comm LED is OFF for a physical button E-stop.
         }
     }
-    // If not in an emergency state, determine LED status based on connection and motor state.
+    // If not in an emergency or calibration, determine LED status based on connection and motor state.
     else {
         emergency_led = false; // Red LED is off when there is no emergency.
 

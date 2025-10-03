@@ -19,6 +19,8 @@ public:
 private:
     unsigned long last_blink_time_ = 0;
     bool blink_state_ = false;
+    unsigned long last_fast_blink_time_ = 0;
+    bool fast_blink_state_ = false;
 
     void set_led(int pin, bool on);
 };
