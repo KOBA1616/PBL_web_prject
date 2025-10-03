@@ -77,7 +77,7 @@ const char js_joystick[] PROGMEM = R"JS(
                 // Zone detection with deadzone and turn threshold
                 const DEADZONE_THRESHOLD = 0.15;        // 15% deadzone
                 const TURN_THRESHOLD = 0.70;            // 70% minimum distance for turns
-                let angle = Math.atan2(y, x);           // Angle in radians (unit circle: 0°=right, 90°=up, 180°=left, -90°=down)
+                let angle = Math.atan2(-y, x);          // Angle in radians (Y-inverted: unit circle with -y for SVG coords, 0°=right, 90°=up, 180°=left, -90°=down)
                 let normalizedDistance = distance / maxDisplacement;
                 let zone = '';
                 let statusText = '停止中';

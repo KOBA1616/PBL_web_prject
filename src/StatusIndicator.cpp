@@ -1,6 +1,6 @@
 #include "StatusIndicator.h"
 
-StatusIndicator::StatusIndicator() : last_blink_time_(0), blink_state_(false) {}
+StatusIndicator::StatusIndicator() : last_blink_time_(0), blink_state_(false), last_fast_blink_time_(0), fast_blink_state_(false) {}
 
 void StatusIndicator::begin() {
     pinMode(LED_WHITE_COMM_PIN_SI, OUTPUT);
