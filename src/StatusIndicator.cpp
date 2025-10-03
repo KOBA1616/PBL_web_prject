@@ -24,70 +24,62 @@ void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_stat
         last_blink_time_ = current_time;
     }
 
-    // Update fast blink state (100ms cycle)
+    // Update fast blink state (100ms cycle for calibration)
     if (current_time - last_fast_blink_time_ > 100) {
         fast_blink_state_ = !fast_blink_state_;
         last_fast_blink_time_ = current_time;
     }
 
-    // Define LED states, defaulting to OFF
+    // Initialize LED states
     bool emergency_led = false;
     bool motor_led = false;
     bool comm_led = false;
 
-    // Highest priority: Calibration state overrides all others for the motor LED.
+    // Priority 1: Calibration in progress
     if (is_calibrating) {
-        motor_led = fast_blink_state_; // Fast blink during calibration
-        comm_led = true;              // Assume comm is connected if calibration is happening
+        motor_led = fast_blink_state_;
+        comm_led = true;
         emergency_led = false;
     }
-    // Second priority: Emergency states
+    // Priority 2: Emergency stop active
     else if (motor_state == MotorState::EMERGENCY_STOP) {
-        emergency_led = true; // Red LED is always ON in any E-STOP.
-        motor_led = false;    // Motor LED is always OFF in any E-STOP.
-
-        // Differentiate LED pattern based on the cause of the E-STOP.
+        emergency_led = true;
+        motor_led = false;
+        
+        // Differentiate by emergency cause
         if (conn_status == ConnectionStatus::CONNECTION_LOST_PERMANENTLY) {
-            // State: 通信途絶時 (Connection Loss)
-            comm_led = blink_state_; // Comm LED blinks for permanent connection loss.
+            comm_led = blink_state_; // Connection loss
         } else {
-            // State: 物理緊急ボタン押下時 (Physical E-Stop Button)
-            comm_led = false; // Comm LED is OFF for a physical button E-stop.
+            comm_led = false; // Physical E-stop button
         }
     }
-    // If not in an emergency or calibration, determine LED status based on connection and motor state.
+    // Priority 3: Normal operation
     else {
-        emergency_led = false; // Red LED is off when there is no emergency.
+        emergency_led = false;
 
         switch (conn_status) {
             case ConnectionStatus::DISCONNECTED:
-                // State: サーバー準備中 (Server ready, no client connected)
                 motor_led = false;
                 comm_led = blink_state_;
                 break;
 
             case ConnectionStatus::RECONNECTING:
-                // This is a transient state. We'll use the same pattern as DISCONNECTED
-                // to indicate a loss of stable communication.
                 motor_led = false;
                 comm_led = blink_state_;
                 break;
 
             case ConnectionStatus::CONNECTED:
-                comm_led = true; // Comm LED is solid ON when a client is connected.
-
+                comm_led = true;
+                
                 if (motor_state == MotorState::RUNNING) {
-                    // States: web_startボタン押下時, スティック操作時 (Motor is active)
-                    motor_led = true; // Motor LED is solid ON.
-                } else { // motor_state is STOPPED, etc.
-                    // States: サーバー接続完了, web_STOPボタン押下時 (Connected but motor is idle)
-                    motor_led = blink_state_; // Motor LED blinks.
+                    motor_led = true; // Solid ON when ready to run
+                } else {
+                    motor_led = blink_state_; // Blink when connected but stopped
                 }
                 break;
 
             default:
-                // State: 電源投入時 (Power on, initial state)
-                // All LEDs remain OFF.
+                // Power on state - all LEDs OFF
                 break;
         }
     }

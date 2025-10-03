@@ -26,9 +26,7 @@ void MotorController::reset() {
     is_calibrating_ = false;
     physical_emergency_stop_latched_ = false;
     pulse_signals_started_ = false;
-    isMotorActive_ = false;
     lastCommandTime_ = 0;
-    lastNonZeroCommandTime_ = 0;
 
     targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
     targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
@@ -91,46 +89,77 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
 }
 
 // Drive motors based on joystick input
-void MotorController::drive(float joystick_x, float joystick_y, float joystick_radius) {
+void MotorController::drive(float joystick_x, float joystick_y, float joystick_radius, const char* zone) {
     lastCommandTime_ = millis(); // Update command timestamp on any drive signal
 
     if (motor_state_ == MotorState::EMERGENCY_STOP || !calibrated_) {
         return; // Do not drive in emergency stop or if not calibrated
     }
 
-    // Motor state is now controlled by START/STOP buttons, not joystick movement.
-
-    // Determine power multiplier based on state
+    // Determine power multiplier based on motor state
     float power_multiplier = 1.0;
     if (motor_state_ == MotorState::REDUCED_POWER) {
-        power_multiplier = 0.3; // 30% power during reconnection attempts
+        power_multiplier = 0.3; // 30% power during reconnection
     } else if (motor_state_ != MotorState::RUNNING) {
-        joystick_x = 0; // If not explicitly running or in reduced power, don't move
+        // Motor not running - ignore joystick input
+        joystick_x = 0;
         joystick_y = 0;
     }
 
-    // Normalization and power calculation logic
-    float norm_y = constrain(joystick_y / joystick_radius, -1.0, 1.0);
+    // Normalize joystick input to -1.0 to 1.0 range
     float norm_x = constrain(joystick_x / joystick_radius, -1.0, 1.0);
+    float norm_y = constrain(joystick_y / joystick_radius, -1.0, 1.0);
+    float distance = sqrt(norm_x * norm_x + norm_y * norm_y);
+    
+    // Apply deadzone - stop motors if joystick is near center
+    const float DEADZONE_THRESHOLD = 0.15;
+    if (distance < DEADZONE_THRESHOLD) {
+        targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+        targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+        targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
+        targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
+        return;
+    }
 
     float forward_power = 0;
     float turn_power = 0;
 
-    // Switch between turning and forward/backward based on the dominant axis
-    if (abs(norm_x) > abs(norm_y)) {
-        // Turning is dominant
-        turn_power = norm_x;
-        forward_power = 0;
+    // Calculate motor power based on zone
+    if (zone != nullptr && strlen(zone) > 0) {
+        // Adjust distance to exclude deadzone
+        float adjusted_distance = (distance - DEADZONE_THRESHOLD) / (1.0 - DEADZONE_THRESHOLD);
+        adjusted_distance = constrain(adjusted_distance, 0.0, 1.0);
+        
+        // Map zone to motor control
+        if (strcmp(zone, "forward") == 0) {
+            forward_power = adjusted_distance;
+            turn_power = 0;
+        } else if (strcmp(zone, "backward") == 0) {
+            forward_power = -adjusted_distance;
+            turn_power = 0;
+        } else if (strcmp(zone, "left") == 0) {
+            forward_power = 0;
+            turn_power = -adjusted_distance;
+        } else if (strcmp(zone, "right") == 0) {
+            forward_power = 0;
+            turn_power = adjusted_distance;
+        }
     } else {
-        // Forward/backward is dominant
-        turn_power = 0;
-        forward_power = -norm_y;
+        // No zone - stop motors
+        targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+        targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+        targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
+        targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
+        return;
     }
 
+    // Calculate individual motor power
+    // Forward/Backward: both motors same direction
+    // Turning: motors opposite directions
     float left_power = constrain(forward_power - turn_power, -1.0, 1.0);
     float right_power = constrain(forward_power + turn_power, -1.0, 1.0);
 
-    // Apply power multiplier
+    // Apply power multiplier (for reduced power mode)
     left_power *= power_multiplier;
     right_power *= power_multiplier;
 
@@ -233,11 +262,10 @@ void MotorController::setMotorState(MotorState new_state) {
             targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
             targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
             targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
-            isMotorActive_ = false;
             break;
         case MotorState::RUNNING:
         case MotorState::REDUCED_POWER:
-            isMotorActive_ = true;
+            // Motor is active and ready to respond to commands
             break;
     }
 }
