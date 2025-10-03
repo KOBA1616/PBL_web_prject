@@ -7,31 +7,8 @@ const char* WebSocketManager::KEY_ACTION = "action";
 const char* WebSocketManager::KEY_STATUS = "status";
 const char* WebSocketManager::KEY_ERROR = "error";
 const char* WebSocketManager::KEY_X = "x";
-const char* WebSocketManager::KEvoid WebSocketManager::checkHeartbeat() {
-    unsigned long current_time = millis();
-    if (current_time - last_ping_time_ > PING_INTERVAL_MS) {
-        last_ping_time_ = current_time;
-
-        // Iterate through all possible client slots
-        for (uint8_t num = 0; num < WEBSOCKETS_SERVER_CLIENT_MAX; ++num) {
-            if (last_pong_times_[num] == 0) continue; // Unused slot
-
-            if ((current_time - last_pong_times_[num]) > (PING_INTERVAL_MS + PONG_TIMEOUT_MS)) {
-                Serial.printf("[WSS] Client #%u timed out. Disconnecting.\n", num);
-                websocketsServer_.disconnect(num);
-            } else {
-                sendPingToClient(num);
-            }
-        }
-    }
-}
-
-// Send PING message to a specific client
-void WebSocketManager::sendPingToClient(uint8_t num) {
-    StaticJsonDocument<32> ping_doc;
-    ping_doc[KEY_ACTION] = ACTION_PING;
-    sendJsonResponse(num, ping_doc.as<JsonVariantConst>());
-}st char* WebSocketManager::KEY_MAX_D = "max_d";
+const char* WebSocketManager::KEY_Y = "y";
+const char* WebSocketManager::KEY_MAX_D = "max_d";
 const char* WebSocketManager::KEY_CALIBRATED = "calibrated";
 const char* WebSocketManager::KEY_MOTOR_STATE = "motor_state";
 const char* WebSocketManager::KEY_MOTOR_STATE_STR = "motor_state_str";
@@ -70,9 +47,14 @@ void WebSocketManager::loop() {
 
     if (connection_status_ == ConnectionStatus::RECONNECTING) {
         unsigned long current_time = millis();
-        if (current_time - last_reconnection_time_ > RECONNECT_INTERVAL_MS) {
+        unsigned long elapsed = current_time - last_reconnection_time_;
+        
+        if (elapsed > RECONNECT_INTERVAL_MS) {
             reconnection_attempts_++;
             last_reconnection_time_ = current_time;
+
+            Serial.printf("[WSS] Reconnection attempt %d/%d (elapsed: %lu ms)\n", 
+                         reconnection_attempts_, MAX_RECONNECT_ATTEMPTS, elapsed);
 
             if (reconnection_attempts_ >= MAX_RECONNECT_ATTEMPTS) {
                 Serial.println("[WSS] Reconnection failed after 3 attempts (6 sec). Triggering E-STOP.");
@@ -80,6 +62,7 @@ void WebSocketManager::loop() {
                 
                 // Emergency stop: Sets motor state to EMERGENCY_STOP and stops all motors (1100μs)
                 motorController_.emergencyStop();
+                Serial.println("[WSS] Emergency stop executed. Motors entering decay mode.");
                 
                 // Release controller lock - allow new connections to take control after emergency clear
                 controller_active_ = false;
@@ -167,6 +150,9 @@ void WebSocketManager::handleClientDisconnected(uint8_t num) {
     // Check if this was the active controller
     bool was_controller = (controller_active_ && num == controller_num_);
     
+    Serial.printf("[WSS] Disconnect analysis: controller_active_=%d, controller_num_=%d, was_controller=%d\n", 
+                  controller_active_, controller_num_, was_controller);
+    
     if (was_controller) {
         Serial.println("[WSS] Controller has disconnected. Starting reconnection timeout.");
         connection_status_ = ConnectionStatus::RECONNECTING;
@@ -174,6 +160,8 @@ void WebSocketManager::handleClientDisconnected(uint8_t num) {
         last_reconnection_time_ = millis(); // Start the timer now
         motorController_.setMotorState(MotorState::REDUCED_POWER); // 30% power during reconnection
         broadcastStatusResponse("コントローラーとの接続が切れました。再接続を試みます。");
+        
+        Serial.printf("[WSS] State set to RECONNECTING. Timer started at %lu\n", last_reconnection_time_);
         
         // IMPORTANT: Do NOT check for other clients here if controller disconnected
         // We must maintain RECONNECTING state for the timeout mechanism to work
@@ -251,7 +239,7 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         if (motorController_.getMotorState() != MotorState::EMERGENCY_STOP) {
             float joystick_x = doc[KEY_X].as<float>();
             float joystick_y = doc[KEY_Y].as<float>();
-            float joystick_radius = doc.containsKey(KEY_MAX_D) ? doc[KEY_MAX_D].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
+            float joystick_radius = doc.containsKey(KEY_MAX_D) ? doc[KEY_MAX_D].as<float>() : MotorController::DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
             motorController_.drive(joystick_x, joystick_y, joystick_radius);
         }
     } else if (strcmp(action, ACTION_STOP) == 0) {
@@ -363,24 +351,30 @@ void WebSocketManager::broadcastEmergencyStop(const char* message) {
 }
 
 
+void WebSocketManager::sendPingToClient(uint8_t num) {
+    websocketsServer_.sendPing(num);
+}
+
 void WebSocketManager::checkHeartbeat() {
     unsigned long current_time = millis();
     if (current_time - last_ping_time_ > PING_INTERVAL_MS) {
         last_ping_time_ = current_time;
 
-        // WebSocketsServer にクライアント列挙APIはないため、last_pong_times_ から推測
+        // Iterate through all possible client slots
         for (uint8_t num = 0; num < WEBSOCKETS_SERVER_CLIENT_MAX; ++num) {
-            if (last_pong_times_[num] == 0) continue; // 未使用スロット
+            if (last_pong_times_[num] == 0) continue; // Unused slot
 
-            if ((current_time - last_pong_times_[num]) > (PING_INTERVAL_MS + PONG_TIMEOUT_MS)) {
-                Serial.printf("[WSS] Client #%u timed out. Disconnecting.\n", num);
+            unsigned long time_since_pong = current_time - last_pong_times_[num];
+            
+            if (time_since_pong > (PING_INTERVAL_MS + PONG_TIMEOUT_MS)) {
+                Serial.printf("[WSS] Client #%u timed out (no response for %lu ms). Disconnecting.\n", 
+                             num, time_since_pong);
                 websocketsServer_.disconnect(num);
             } else {
-// Send PING message to a specific client
-void WebSocketManager::sendPingToClient(uint8_t num) {
-    StaticJsonDocument<32> ping_doc;
-    ping_doc[KEY_ACTION] = ACTION_PING;
-    sendJsonResponse(num, ping_doc.as<JsonVariantConst>());
+                sendPingToClient(num);
+                Serial.printf("[WSS] PING sent to client #%u (last pong: %lu ms ago)\n", 
+                             num, time_since_pong);
+            }
+        }
+    }
 }
-
-// --- End of WebSocketManager Implementation ---

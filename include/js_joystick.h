@@ -65,10 +65,19 @@ const char js_joystick[] PROGMEM = R"JS(
                 let normalizedX = Math.round((x / maxDisplacement) * 100);
                 let normalizedY = Math.round((-y / maxDisplacement) * 100);
 
-                // Check calibration status before processing joystick input
+                // Check calibration and motor state before processing joystick input
                 if (!isCalibrated) {
                     statusDisplay.textContent = 'STARTボタンを押してキャリブレーションを実行してください';
                     // Still send coordinates but don't show zone info
+                    sendJoystickCoordinates(0, 0, '');
+                    lastSentTime = currentTime;
+                    return;
+                }
+
+                // Check motor state: if STOPPED (0), suppress zone display
+                if (typeof motorState !== 'undefined' && motorState === 0) {
+                    // Motor is STOPPED - send coordinates but don't show zone info
+                    statusDisplay.textContent = '停止中 (STARTボタンを押して操作を再開してください)';
                     sendJoystickCoordinates(0, 0, '');
                     lastSentTime = currentTime;
                     return;

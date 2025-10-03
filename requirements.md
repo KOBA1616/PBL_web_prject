@@ -684,6 +684,58 @@ Webページ配信
 
 ## 変更履歴
 
+### 2025年10月3日 (夕方) - 3つの重要な不具合修正
+**目的**: 実機テストで発見された動作不具合の修正
+
+#### 修正内容
+1. **モーターLED点灯条件の改善**
+   - **問題**: キャリブレーション完了後、STOPPED状態でもLEDが点灯していた
+   - **修正**: `RUNNING`状態（即座にモーター操作可能）の時のみLED点灯
+   - **変更箇所**: `StatusIndicator::calculateLEDStates()`
+   - **仕様**: 
+     - RUNNING状態: LED点灯（操作可能）
+     - STOPPED状態: LED点滅（START押下が必要）
+     - REDUCED_POWER状態: LED点滅（再接続中）
+
+2. **STOP後のジョイスティック表示抑制**
+   - **問題**: STOPボタン押下後もジョイスティック操作で「前進」「後退」などの表示が出る
+   - **修正**: JavaScriptでモーター状態（`motorState`）を追跡
+   - **変更箇所**: 
+     - `js_core.h`: `motorState`変数を追加し、サーバーレスポンスから更新
+     - `js_joystick.h`: STOPPED状態では「停止中 (STARTボタンを押して操作を再開してください)」を表示
+   - **仕様**: 
+     - STOPPED状態: ジョイスティック操作しても座標(0,0)を送信、ゾーン表示なし
+     - RUNNING状態: 通常通りゾーン表示
+
+3. **通信途絶時の緊急停止処理デバッグ強化**
+   - **問題**: WiFi切断時に緊急停止が発動しないケースが報告される
+   - **修正**: 
+     - `checkHeartbeat()`関数の破損部分を修正（前回の最適化で壊れていた）
+     - 詳細なログ出力を追加して動作を追跡可能に
+   - **追加ログ**:
+     - `handleClientDisconnected()`: controller情報、RECONNECTING状態設定の確認
+     - `loop()`: 再接続試行回数、経過時間、緊急停止実行の確認
+     - `checkHeartbeat()`: PING送信、タイムアウト検出の詳細
+   - **変更箇所**: `WebSocketManager.cpp`
+
+#### 実機テスト指示
+次回のテストで以下を確認してください:
+1. **モーターLED**: STARTボタン押下後、RUNNING状態でのみ点灯
+2. **STOP後の表示**: STOPボタン押下後、ジョイスティック操作しても状態通知が変化しないこと
+3. **通信途絶**: WiFi切断後、シリアルモニタで以下のログが出力されることを確認
+   ```
+   [WSS] Client #X disconnected.
+   [WSS] Disconnect analysis: controller_active_=1, controller_num_=X, was_controller=1
+   [WSS] Controller has disconnected. Starting reconnection timeout.
+   [WSS] State set to RECONNECTING. Timer started at XXXXX
+   [WSS] Reconnection attempt 1/3 (elapsed: XXXX ms)
+   [WSS] Reconnection attempt 2/3 (elapsed: XXXX ms)
+   [WSS] Reconnection attempt 3/3 (elapsed: XXXX ms)
+   [WSS] Reconnection failed after 3 attempts (6 sec). Triggering E-STOP.
+   [MOTOR] Emergency stop triggered! Starting decay...
+   [WSS] Emergency stop executed. Motors entering decay mode.
+   ```
+
 ### 2025年10月3日 (午後) - コード最適化・統合
 **目的**: 機能を維持しながら、コードの可読性と保守性を向上
 

@@ -91,13 +91,13 @@ void StatusIndicator::calculateLEDStates(
             comm_led = true;
             
             if (motor_state == MotorState::RUNNING) {
-                motor_led = true; // Solid ON when motors are running
+                motor_led = true; // Solid ON when motors are running (immediately controllable)
             } else if (motor_state == MotorState::REDUCED_POWER) {
                 motor_led = blink_state_; // Slow blink (500ms) during reduced power
-            } else if (is_calibrated) {
-                motor_led = true; // Solid ON after calibration (ready to run)
             } else {
-                motor_led = blink_state_; // Blink when connected but not calibrated
+                // STOPPED or other states: blink regardless of calibration status
+                // Motor LED ON only when RUNNING (user can immediately control motors)
+                motor_led = blink_state_; // Blink when not immediately controllable
             }
             break;
 

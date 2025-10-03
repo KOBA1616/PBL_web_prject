@@ -10,8 +10,9 @@ const char js_core[] PROGMEM = R"JS(
         const stopButton = document.getElementById('stop');
         const statusDisplay = document.getElementById('status_display');
         
-        // Calibration state tracking
+        // State tracking
         let isCalibrated = false;
+        let motorState = 0; // 0=STOPPED, 1=RUNNING, 2=REDUCED_POWER, 3=EMERGENCY_STOP
 
         // === CONTROL COMMAND FUNCTION (HTTP POST) ===
         function sendControlCommand(command, data = {}) {
@@ -45,15 +46,28 @@ const char js_core[] PROGMEM = R"JS(
                 if (data.status) {
                     statusDisplay.textContent = data.status;
                     
-                    // Update calibration state based on server response
+                    // Update state based on server response
                     if (data.calibrated !== undefined) {
                         isCalibrated = data.calibrated;
                     }
+                    if (data.motor_state !== undefined) {
+                        motorState = data.motor_state;
+                    }
+                    
                     // Also detect calibration completion from status message
                     if (data.status.includes('キャリブレーション完了') || 
-                        data.status.includes('操作可能') ||
-                        data.status.includes('操作を再開')) {
+                        data.status.includes('操作可能')) {
                         isCalibrated = true;
+                        motorState = 1; // RUNNING
+                    }
+                    // Detect motor resumption
+                    if (data.status.includes('操作を再開')) {
+                        motorState = 1; // RUNNING
+                    }
+                    // Detect motor stop
+                    if (data.status.includes('モーターは停止') || 
+                        data.status.includes('停止しました')) {
+                        motorState = 0; // STOPPED
                     }
                 } else {
                     statusDisplay.textContent = 'Command sent, no specific status.';
