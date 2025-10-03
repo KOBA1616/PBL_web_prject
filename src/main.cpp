@@ -52,9 +52,9 @@ void setup() {
 
     } else {
         Serial.println("FATAL: AP setup failed! System halted.");
-        pinMode(LED_RED_EMERGENCY_PIN_SI, OUTPUT); // Use pin from StatusIndicator
+        pinMode(StatusIndicator::LED_RED_EMERGENCY_PIN_SI, OUTPUT); // Use constant from StatusIndicator
         while (true) {
-            digitalWrite(LED_RED_EMERGENCY_PIN_SI, !digitalRead(LED_RED_EMERGENCY_PIN_SI));
+            digitalWrite(StatusIndicator::LED_RED_EMERGENCY_PIN_SI, !digitalRead(StatusIndicator::LED_RED_EMERGENCY_PIN_SI));
             delay(200);
         }
     }

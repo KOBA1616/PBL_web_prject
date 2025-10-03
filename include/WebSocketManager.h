@@ -22,12 +22,12 @@ public:
 
 private:
     // Constants
-    static const uint16_t WEBSOCKET_PORT = 81;
-    static const uint8_t NO_CONTROLLER = 255;
-    static const unsigned long PING_INTERVAL_MS = 5000; // Reduced for faster timeout detection
-    static const unsigned long PONG_TIMEOUT_MS = 2000;  // Reduced for faster timeout detection
-    static const int MAX_RECONNECT_ATTEMPTS = 3;
-    static const unsigned long RECONNECT_INTERVAL_MS = 2000;
+    static constexpr uint16_t WEBSOCKET_PORT = 81;
+    static constexpr uint8_t NO_CONTROLLER = 255;
+    static constexpr unsigned long PING_INTERVAL_MS = 5000; // Reduced for faster timeout detection
+    static constexpr unsigned long PONG_TIMEOUT_MS = 2000;  // Reduced for faster timeout detection
+    static constexpr int MAX_RECONNECT_ATTEMPTS = 3;
+    static constexpr unsigned long RECONNECT_INTERVAL_MS = 2000;
 
     // JSON Keys
     static const char* KEY_ACTION;
@@ -80,6 +80,7 @@ private:
 
     // Heartbeat
     void checkHeartbeat();
+    void sendPingToClient(uint8_t num);
 };
 
 #endif // WEBSOCKET_VERSION_WEBSOCKET_MANAGER_H

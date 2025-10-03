@@ -684,7 +684,51 @@ Webページ配信
 
 ## 変更履歴
 
-### 2025年10月3日
+### 2025年10月3日 (午後) - コード最適化・統合
+**目的**: 機能を維持しながら、コードの可読性と保守性を向上
+
+#### 実施した最適化
+1. **MotorController クラス**
+   - ESCパルス定数をグローバルスコープから `static constexpr` クラスメンバーに移行
+   - `update()` 関数を3つの補助関数に分割:
+     - `updateDecayProcess()`: 減衰処理専用
+     - `updateNormalOperation()`: 通常動作（タイムアウト・スムージング）
+     - `writeToESCs()`: ESC書き込み処理
+   - 可読性向上と単一責任原則の適用
+
+2. **WebSocketManager クラス**
+   - 定数を `static constexpr` に変更
+   - `checkHeartbeat()` 関数を分割:
+     - `sendPingToClient()`: PING送信処理を独立
+   - ハートビート処理の明確化
+
+3. **StatusIndicator クラス**
+   - LED定数を `static constexpr` クラスメンバーに変更
+   - `update()` 関数を3つの補助関数に分割:
+     - `updateBlinkStates()`: 点滅タイミング更新
+     - `calculateLEDStates()`: LED状態計算ロジック
+     - `update()`: メインループ（統合処理）
+   - 点滅間隔定数を明示的に定義
+
+4. **WebContentManager クラス**
+   - 未使用メソッドにコメント追加（デバッグ用途で保持）
+   - インターフェース明確化
+
+5. **名前空間汚染の削減**
+   - グローバルスコープの定数をクラススコープに移行
+   - main.cpp で `StatusIndicator::LED_RED_EMERGENCY_PIN_SI` を使用
+
+#### 最適化の効果
+- ✅ **コンパイルエラー**: なし（全ファイル正常）
+- ✅ **機能**: 全機能維持（減衰停止、2段階解除、LED制御等）
+- ✅ **可読性**: 関数の責任範囲が明確化
+- ✅ **保守性**: 変更時の影響範囲が限定的
+- ✅ **拡張性**: 新機能追加が容易
+
+### 2025年10月3日 (午前)
+- WiFi切断時の緊急停止未発動問題を修正
+  - `handleClientDisconnected()` でRECONNECTING状態が即座にDISCONNECTEDに上書きされる問題を解決
+  - コントローラー切断時は早期returnで状態維持
 - 通信途絶時の緊急停止処理を完全実装
 - 複数端末接続時の排他制御強化
 - HTTP経由のジョイスティック入力制限追加

@@ -8,6 +8,9 @@ class WebContentManager {
 public:
     WebContentManager();
     String getCompleteHTML();
+    
+    // --- Debug and Modular Access Methods (Currently Unused) ---
+    // These methods are kept for debugging and future modular content delivery
     String getMinimalHTML();  // デバッグ用簡易版
 
     // 個別コンテンツ取得

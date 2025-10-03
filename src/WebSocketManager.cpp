@@ -7,8 +7,31 @@ const char* WebSocketManager::KEY_ACTION = "action";
 const char* WebSocketManager::KEY_STATUS = "status";
 const char* WebSocketManager::KEY_ERROR = "error";
 const char* WebSocketManager::KEY_X = "x";
-const char* WebSocketManager::KEY_Y = "y";
-const char* WebSocketManager::KEY_MAX_D = "max_d";
+const char* WebSocketManager::KEvoid WebSocketManager::checkHeartbeat() {
+    unsigned long current_time = millis();
+    if (current_time - last_ping_time_ > PING_INTERVAL_MS) {
+        last_ping_time_ = current_time;
+
+        // Iterate through all possible client slots
+        for (uint8_t num = 0; num < WEBSOCKETS_SERVER_CLIENT_MAX; ++num) {
+            if (last_pong_times_[num] == 0) continue; // Unused slot
+
+            if ((current_time - last_pong_times_[num]) > (PING_INTERVAL_MS + PONG_TIMEOUT_MS)) {
+                Serial.printf("[WSS] Client #%u timed out. Disconnecting.\n", num);
+                websocketsServer_.disconnect(num);
+            } else {
+                sendPingToClient(num);
+            }
+        }
+    }
+}
+
+// Send PING message to a specific client
+void WebSocketManager::sendPingToClient(uint8_t num) {
+    StaticJsonDocument<32> ping_doc;
+    ping_doc[KEY_ACTION] = ACTION_PING;
+    sendJsonResponse(num, ping_doc.as<JsonVariantConst>());
+}st char* WebSocketManager::KEY_MAX_D = "max_d";
 const char* WebSocketManager::KEY_CALIBRATED = "calibrated";
 const char* WebSocketManager::KEY_MOTOR_STATE = "motor_state";
 const char* WebSocketManager::KEY_MOTOR_STATE_STR = "motor_state_str";
@@ -353,10 +376,11 @@ void WebSocketManager::checkHeartbeat() {
                 Serial.printf("[WSS] Client #%u timed out. Disconnecting.\n", num);
                 websocketsServer_.disconnect(num);
             } else {
-                StaticJsonDocument<32> ping_doc;
-                ping_doc[KEY_ACTION] = ACTION_PING;
-                sendJsonResponse(num, ping_doc.as<JsonVariantConst>());
-            }
-        }
-    }
+// Send PING message to a specific client
+void WebSocketManager::sendPingToClient(uint8_t num) {
+    StaticJsonDocument<32> ping_doc;
+    ping_doc[KEY_ACTION] = ACTION_PING;
+    sendJsonResponse(num, ping_doc.as<JsonVariantConst>());
 }
+
+// --- End of WebSocketManager Implementation ---

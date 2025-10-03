@@ -230,54 +230,67 @@ void MotorController::clearEmergencyStop() {
 void MotorController::update() {
     if (!pulse_signals_started_) return;
 
-    unsigned long current_time = millis();
-
-    // Handle emergency stop decay
     if (is_decaying_) {
-        unsigned long elapsed = millis() - decay_start_time_;
-        
-        if (elapsed >= DECAY_DURATION_MS) {
-            // Decay complete - stop all motors
-            currentLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
-            currentRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
-            currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
-            currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
-            targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
-            targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
-            targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
-            targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
-            is_decaying_ = false;
-            Serial.println("[MOTOR] Decay complete. Motors stopped.");
-        } else {
-            // Linear decay: calculate remaining ratio (1.0 -> 0.0)
-            float decay_ratio = 1.0 - (float)elapsed / DECAY_DURATION_MS;
-            
-            // Calculate decayed pulse values
-            int16_t left_delta = decay_start_left_pulse_ - DEFAULT_ESC_PULSE_STOP_US;
-            int16_t right_delta = decay_start_right_pulse_ - DEFAULT_ESC_PULSE_STOP_US;
-            int16_t left_reverse_delta = decay_start_left_reverse_pulse_ - REVERSE_SIGNAL_OFF_US;
-            int16_t right_reverse_delta = decay_start_right_reverse_pulse_ - REVERSE_SIGNAL_OFF_US;
-            
-            currentLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US + (uint16_t)(left_delta * decay_ratio);
-            currentRightPulse_ = DEFAULT_ESC_PULSE_STOP_US + (uint16_t)(right_delta * decay_ratio);
-            currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US + (uint16_t)(left_reverse_delta * decay_ratio);
-            currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US + (uint16_t)(right_reverse_delta * decay_ratio);
-        }
+        updateDecayProcess();
     } else {
-        // Normal operation: timeout check for joystick commands
-        if (motor_state_ == MotorState::RUNNING && (current_time - lastCommandTime_ > COMMAND_TIMEOUT_MS)) {
-            Serial.println("[MOTOR] Joystick command timeout. Stopping motors.");
-            setMotorState(MotorState::STOPPED);
-        }
-
-        // Apply smoothing (exponential moving average)
-        currentLeftPulse_ = (currentLeftPulse_ * 7 + targetLeftPulse_) / 8;
-        currentRightPulse_ = (currentRightPulse_ * 7 + targetRightPulse_) / 8;
-        currentLeftReversePulse_ = targetLeftReversePulse_;
-        currentRightReversePulse_ = targetRightReversePulse_;
+        updateNormalOperation();
     }
 
-    // Write values to ESCs
+    writeToESCs();
+}
+
+// Handle emergency stop decay processing
+void MotorController::updateDecayProcess() {
+    unsigned long elapsed = millis() - decay_start_time_;
+    
+    if (elapsed >= DECAY_DURATION_MS) {
+        // Decay complete - stop all motors
+        currentLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+        currentRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+        currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
+        currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
+        targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+        targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+        targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
+        targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
+        is_decaying_ = false;
+        Serial.println("[MOTOR] Decay complete. Motors stopped.");
+    } else {
+        // Linear decay: calculate remaining ratio (1.0 -> 0.0)
+        float decay_ratio = 1.0 - (float)elapsed / DECAY_DURATION_MS;
+        
+        // Calculate decayed pulse values
+        int16_t left_delta = decay_start_left_pulse_ - DEFAULT_ESC_PULSE_STOP_US;
+        int16_t right_delta = decay_start_right_pulse_ - DEFAULT_ESC_PULSE_STOP_US;
+        int16_t left_reverse_delta = decay_start_left_reverse_pulse_ - REVERSE_SIGNAL_OFF_US;
+        int16_t right_reverse_delta = decay_start_right_reverse_pulse_ - REVERSE_SIGNAL_OFF_US;
+        
+        currentLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US + (uint16_t)(left_delta * decay_ratio);
+        currentRightPulse_ = DEFAULT_ESC_PULSE_STOP_US + (uint16_t)(right_delta * decay_ratio);
+        currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US + (uint16_t)(left_reverse_delta * decay_ratio);
+        currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US + (uint16_t)(right_reverse_delta * decay_ratio);
+    }
+}
+
+// Handle normal operation: timeout check and smoothing
+void MotorController::updateNormalOperation() {
+    unsigned long current_time = millis();
+    
+    // Timeout check for joystick commands
+    if (motor_state_ == MotorState::RUNNING && (current_time - lastCommandTime_ > COMMAND_TIMEOUT_MS)) {
+        Serial.println("[MOTOR] Joystick command timeout. Stopping motors.");
+        setMotorState(MotorState::STOPPED);
+    }
+
+    // Apply smoothing (exponential moving average)
+    currentLeftPulse_ = (currentLeftPulse_ * 7 + targetLeftPulse_) / 8;
+    currentRightPulse_ = (currentRightPulse_ * 7 + targetRightPulse_) / 8;
+    currentLeftReversePulse_ = targetLeftReversePulse_;
+    currentRightReversePulse_ = targetRightReversePulse_;
+}
+
+// Write current pulse values to ESCs
+void MotorController::writeToESCs() {
     leftMotor_.writeMicroseconds(currentLeftPulse_);
     rightMotor_.writeMicroseconds(currentRightPulse_);
     leftMotorReverse_.writeMicroseconds(currentLeftReversePulse_);

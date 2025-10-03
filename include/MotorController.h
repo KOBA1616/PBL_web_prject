@@ -11,23 +11,22 @@ enum class MotorState {
     EMERGENCY_STOP
 };
 
-
-// ESC Pulse width definitions (in microseconds)
-const uint16_t DEFAULT_ESC_PULSE_STOP_US = 1100;
-const uint16_t DEFAULT_ESC_PULSE_NEUTRAL_US = 1500;
-const uint16_t DEFAULT_ESC_PULSE_FORWARD_HIGH_US = 1940;
-const uint16_t DEFAULT_ESC_PULSE_REVERSE_HIGH_US = 1100;
-
-// Reverse signal control: 1100μs=OFF, 1940μs=ON
-const uint16_t REVERSE_SIGNAL_OFF_US = 1100;
-const uint16_t REVERSE_SIGNAL_ON_US = 1940;
-
-// Joystick and timing constants
-const float DEFAULT_MAX_JOYSTICK_DISPLACEMENT = 82.5;
-static const unsigned long COMMAND_TIMEOUT_MS = 2000;
-
 class MotorController {
 public:
+    // ESC Pulse width definitions (in microseconds)
+    static constexpr uint16_t DEFAULT_ESC_PULSE_STOP_US = 1100;
+    static constexpr uint16_t DEFAULT_ESC_PULSE_NEUTRAL_US = 1500;
+    static constexpr uint16_t DEFAULT_ESC_PULSE_FORWARD_HIGH_US = 1940;
+    static constexpr uint16_t DEFAULT_ESC_PULSE_REVERSE_HIGH_US = 1100;
+    
+    // Reverse signal control: 1100μs=OFF, 1940μs=ON
+    static constexpr uint16_t REVERSE_SIGNAL_OFF_US = 1100;
+    static constexpr uint16_t REVERSE_SIGNAL_ON_US = 1940;
+    
+    // Joystick and timing constants
+    static constexpr float DEFAULT_MAX_JOYSTICK_DISPLACEMENT = 82.5f;
+    static constexpr unsigned long COMMAND_TIMEOUT_MS = 2000;
+    
     MotorController(int left_motor_pin, int left_motor_reverse_pin, int right_motor_pin, int right_motor_reverse_pin);
     void attach();
     void startPulseSignals();
@@ -84,8 +83,13 @@ private:
     uint16_t decay_start_right_pulse_;
     uint16_t decay_start_left_reverse_pulse_;
     uint16_t decay_start_right_reverse_pulse_;
-    static const unsigned long DECAY_DURATION_MS = 1000;
-    static const unsigned long DECAY_UPDATE_INTERVAL_MS = 20;
+    static constexpr unsigned long DECAY_DURATION_MS = 1000;
+    static constexpr unsigned long DECAY_UPDATE_INTERVAL_MS = 20;
+    
+    // Internal helper functions
+    void updateDecayProcess();
+    void updateNormalOperation();
+    void writeToESCs();
     
     // ESC calibration values
     uint16_t esc_pulse_stop_us_;
