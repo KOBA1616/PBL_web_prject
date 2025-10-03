@@ -144,12 +144,19 @@ const char css_styles[] PROGMEM = R"CSS(
             padding: 10px;
             background-color: #e0e0e0;
             border-radius: 5px;
-            min-height: 24px;
+            height: 48px;           /* Fixed height for 2 lines */
+            min-height: 48px;
+            max-height: 48px;
+            overflow: hidden;       /* Hide overflow if text is too long */
             font-weight: bold;
             text-align: center;
             width: 100%;
             max-width: 400px;
             box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1.3;       /* Comfortable line spacing */
         }
         #connection-overlay {
             position: fixed;

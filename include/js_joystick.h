@@ -65,6 +65,15 @@ const char js_joystick[] PROGMEM = R"JS(
                 let normalizedX = Math.round((x / maxDisplacement) * 100);
                 let normalizedY = Math.round((-y / maxDisplacement) * 100);
 
+                // Check calibration status before processing joystick input
+                if (!isCalibrated) {
+                    statusDisplay.textContent = 'STARTボタンを押してキャリブレーションを実行してください';
+                    // Still send coordinates but don't show zone info
+                    sendJoystickCoordinates(0, 0, '');
+                    lastSentTime = currentTime;
+                    return;
+                }
+
                 // Zone detection with deadzone and turn threshold
                 const DEADZONE_THRESHOLD = 0.15;        // 15% deadzone
                 const TURN_THRESHOLD = 0.70;            // 70% minimum distance for turns

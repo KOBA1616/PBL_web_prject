@@ -9,6 +9,9 @@ const char js_core[] PROGMEM = R"JS(
         const startButton = document.getElementById('start');
         const stopButton = document.getElementById('stop');
         const statusDisplay = document.getElementById('status_display');
+        
+        // Calibration state tracking
+        let isCalibrated = false;
 
         // === CONTROL COMMAND FUNCTION (HTTP POST) ===
         function sendControlCommand(command, data = {}) {
@@ -41,6 +44,17 @@ const char js_core[] PROGMEM = R"JS(
 
                 if (data.status) {
                     statusDisplay.textContent = data.status;
+                    
+                    // Update calibration state based on server response
+                    if (data.calibrated !== undefined) {
+                        isCalibrated = data.calibrated;
+                    }
+                    // Also detect calibration completion from status message
+                    if (data.status.includes('キャリブレーション完了') || 
+                        data.status.includes('操作可能') ||
+                        data.status.includes('操作を再開')) {
+                        isCalibrated = true;
+                    }
                 } else {
                     statusDisplay.textContent = 'Command sent, no specific status.';
                 }
