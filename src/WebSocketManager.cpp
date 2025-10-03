@@ -26,8 +26,7 @@ WebSocketManager::WebSocketManager(MotorController& motorController)
       last_ping_time_(0),
       connection_status_(ConnectionStatus::DISCONNECTED),
       reconnection_attempts_(0),
-      last_reconnection_time_(0),
-      last_http_activity_time_(0)
+      last_reconnection_time_(0)
 {
     for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; ++i) {
         last_pong_times_[i] = 0;
@@ -39,22 +38,12 @@ void WebSocketManager::begin() {
     websocketsServer_.onEvent([this](uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
         this->onWebSocketEvent(num, type, payload, length);
     });
-    Serial.printf("[WSS] WebSocket server started on port %d (connection monitoring only).\n", WEBSOCKET_PORT);
-    Serial.println("[WSS] Motor control via HTTP POST, connection status via WebSocket.");
+    Serial.printf("[WSS] WebSocket server started on port %d.\n", WEBSOCKET_PORT);
 }
 
 void WebSocketManager::loop() {
     websocketsServer_.loop();
     checkHeartbeat();
-    
-    // Check HTTP activity timeout
-    unsigned long current_time = millis();
-    if (connection_status_ == ConnectionStatus::CONNECTED && 
-        last_http_activity_time_ > 0 && 
-        (current_time - last_http_activity_time_ > HTTP_TIMEOUT_MS)) {
-        Serial.println("[WSS] HTTP activity timeout - connection status: DISCONNECTED");
-        connection_status_ = ConnectionStatus::DISCONNECTED;
-    }
 
     if (connection_status_ == ConnectionStatus::RECONNECTING) {
         unsigned long current_time = millis();
@@ -201,18 +190,39 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         }
     }
 
-    // Note: WebSocket control paths are kept for backward compatibility
-    // Current implementation uses HTTP POST via WebServerManager for all control
     if (strcmp(action, ACTION_JOYSTICK) == 0) {
-        Serial.println("[WSS] Joystick command received via WebSocket (not used - HTTP POST is primary)");
-        // WebSocket joystick control is disabled - use HTTP POST instead
-        sendStatusResponse(num, "WebSocket joystick control not active. Use HTTP POST.");
+        // Note: This path is for WebSocket control (legacy)
+        // Current implementation uses HTTP POST via WebServerManager
+        if (motorController_.getMotorState() != MotorState::EMERGENCY_STOP) {
+            float joystick_x = doc[KEY_X].as<float>();
+            float joystick_y = doc[KEY_Y].as<float>();
+            float joystick_radius = doc.containsKey(KEY_MAX_D) ? doc[KEY_MAX_D].as<float>() : DEFAULT_MAX_JOYSTICK_DISPLACEMENT;
+            motorController_.drive(joystick_x, joystick_y, joystick_radius);
+        }
     } else if (strcmp(action, ACTION_STOP) == 0) {
-        Serial.println("[WSS] Stop command received via WebSocket (not used - HTTP POST is primary)");
-        sendStatusResponse(num, "WebSocket control not active. Use HTTP POST.");
+        Serial.println("[WSS] Received stop command.");
+        motorController_.stopMotors(); // Normal stop, not emergency
+        broadcastSystemStatus("モーターは停止しました。再開するにはSTARTを押してください。");
     } else if (strcmp(action, ACTION_START) == 0) {
-        Serial.println("[WSS] Start command received via WebSocket (not used - HTTP POST is primary)");
-        sendStatusResponse(num, "WebSocket control not active. Use HTTP POST.");
+        // Case 1: Emergency stop is active. Clear it without recalibrating.
+        if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
+            Serial.println("[WSS] Start received to clear E-STOP.");
+            motorController_.clearEmergencyStop();
+            broadcastSystemStatus("緊急停止を解除しました。再度STARTを押して操作を再開してください。");
+        }
+        // Case 2: Not yet calibrated (first run). Perform initial calibration.
+        else if (!motorController_.isCalibrated()) {
+            Serial.println("[WSS] Start received for initial calibration.");
+            broadcastStatusResponse("キャリブレーション中です…");
+            motorController_.calibrateESCs(); // This also sets the LED to solid ON.
+            broadcastSystemStatus("キャリブレーション完了。操作可能です。");
+        }
+        // Case 3: Calibrated and stopped. Resume operation.
+        else {
+            Serial.println("[WSS] Start received to resume operation.");
+            motorController_.resume(); // This sets state to RUNNING and LED to ON.
+            broadcastSystemStatus("操作を再開しました。");
+        }
     }
 }
 
@@ -287,14 +297,6 @@ void WebSocketManager::broadcastEmergencyStop(const char* message) {
     doc[KEY_MOTOR_STATE] = static_cast<int>(MotorState::EMERGENCY_STOP);
     doc[KEY_MOTOR_STATE_STR] = "物理ボタンによる緊急停止";
     broadcastJsonResponse(doc.as<JsonVariantConst>());
-}
-
-void WebSocketManager::notifyHttpActivity() {
-    last_http_activity_time_ = millis();
-    if (connection_status_ == ConnectionStatus::DISCONNECTED) {
-        connection_status_ = ConnectionStatus::CONNECTED;
-        Serial.println("[WSS] HTTP activity detected - connection status: CONNECTED");
-    }
 }
 
 

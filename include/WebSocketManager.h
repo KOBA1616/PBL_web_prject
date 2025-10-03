@@ -19,7 +19,6 @@ public:
     void loop();
     ConnectionStatus getConnectionStatus();
     void broadcastEmergencyStop(const char* message);
-    void notifyHttpActivity(); // Called when HTTP POST activity detected
 
 private:
     // Constants
@@ -60,8 +59,6 @@ private:
     ConnectionStatus connection_status_;
     int reconnection_attempts_;
     unsigned long last_reconnection_time_;
-    unsigned long last_http_activity_time_; // Track HTTP POST activity
-    static const unsigned long HTTP_TIMEOUT_MS = 5000; // Consider disconnected after 5s of no HTTP activity
 
     // Event handlers
     void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length);

@@ -17,9 +17,9 @@ const int EMERGENCY_STOP_PIN = 22;
 
 // Create instances of all our classes
 MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MOTOR_PIN, RIGHT_MOTOR_reverse_PIN);
-WebServerManager webServerManager(motorController);  // Serves index.html via HTTP and handles /control endpoint
-WebSocketManager webSocketManager(motorController);  // Monitors connection status for LED control
-StatusIndicator statusIndicator;
+WebServerManager webServerManager(motorController);
+WebSocketManager webSocketManager(motorController);
+StatusIndicator statusIndicator; // New centralized status indicator
 
 void setup() {
     WiFi.mode(WIFI_AP);
@@ -32,9 +32,7 @@ void setup() {
 
     Serial.begin(115200);
     while (!Serial && millis() < 5000);
-    Serial.println("Booting System...");
-    Serial.println("Primary: HTTP POST for control");
-    Serial.println("Secondary: WebSocket for connection monitoring");
+    Serial.println("Booting WebSocket Version...");
 
     if (ap_started) {
         Serial.print("AP Started Successfully. IP Address: ");
@@ -44,9 +42,8 @@ void setup() {
         pinMode(EMERGENCY_STOP_PIN, INPUT_PULLUP);
 
         motorController.attach();
-        webSocketManager.begin();
-        webServerManager.setWebSocketManager(&webSocketManager);
         webServerManager.begin();
+        webSocketManager.begin();
 
         Serial.println("Setup complete. All systems initialized.");
 

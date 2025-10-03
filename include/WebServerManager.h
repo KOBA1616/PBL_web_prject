@@ -2,22 +2,19 @@
 #define WEBSOCKET_VERSION_WEBSERVER_MANAGER_H
 
 #include <WebServer.h>
+#include "WebContentManager.h"
 #include "MotorController.h"
-
-// Forward declaration
-class WebSocketManager;
 
 class WebServerManager {
 public:
     WebServerManager(MotorController& motorController);
     void begin();
     void handleClient();
-    void setWebSocketManager(WebSocketManager* wsManager);
 
 private:
     WebServer server_;
+    WebContentManager webContentManager_;
     MotorController& motorController_;
-    WebSocketManager* webSocketManager_;
 
     void setupRoutes();
     void handleRoot();

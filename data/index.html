@@ -56,17 +56,14 @@
             margin-top: 10px; /* Reduced margin */
         }
         #joystick-base {
-            width: 300px;
-            height: 300px;
+            width: 300px; /* 150px * 2 */
+            height: 300px; /* 150px * 2 */
             background-color: #cccccc;
             border-radius: 50%;
             position: relative;
             margin: 50px auto;
             box-shadow: 0 0 10px rgba(0,0,0,0.2);
             overflow: hidden;
-        }
-        .controls {
-            opacity: 1; /* Always enabled */
         }
         #joystick-background {
             position: absolute;
@@ -151,7 +148,13 @@
         let isDragging = false;
         let joystickCenterX, joystickCenterY;
         let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2; // Correct calculation        let lastSentTime = 0;
-        const sendInterval = 50; // Send interval in milliseconds
+        const sendInterval = 50; // Milliseconds (increased frequency for smoother control)
+        const minSendInterval = 30; // Minimum interval for rapid movements
+        const maxSendInterval = 100; // Maximum interval for slow movements
+        let consecutiveZeroCommands = 0;
+        let isJoystickActive = false;
+        let lastJoystickPosition = { x: 0, y: 0 };
+        const POSITION_THRESHOLD = 2; // Minimum movement threshold in pixels
 
         function updateStatus(message) {
             statusDisplay.textContent = message;
@@ -180,6 +183,7 @@
                 return response.json(); // Expect JSON response from server
             })            .then(data => {
                 console.log('Success:', data);
+                // Check if data is null or undefined
                 if (!data) {
                     statusDisplay.textContent = 'Warning: Server returned empty response';
                     return;
@@ -188,12 +192,31 @@
                 if (data.status) {
                     statusDisplay.textContent = data.status;
                 } else {
-                    statusDisplay.textContent = 'Command sent';
+                    statusDisplay.textContent = 'Command sent, no specific status.';
+                }// Update UI based on calibration status and motor enable status
+                if (data && (typeof data.calibrated !== 'undefined' || typeof data.motors_enabled !== 'undefined')) {
+                    const isCalibrated = data.calibrated || false;
+                    const motorsEnabled = data.motors_enabled || false;
+
+                    // Joystick should be enabled only if motors are enabled
+                    if (motorsEnabled && isCalibrated) {
+                        document.getElementById('joystick_container').style.opacity = 1;
+                        document.getElementById('stop_button').disabled = false;
+                        document.getElementById('start_button').disabled = true;
+                    } else {
+                        document.getElementById('joystick_container').style.opacity = 0.5;
+                        document.getElementById('stop_button').disabled = !isCalibrated; // Enable stop only if calibrated
+                        document.getElementById('start_button').disabled = false;
+                    }
                 }
             })
             .catch((error) => {
                 console.error('Error:', error);
                 statusDisplay.textContent = `Error: ${error.message}`;
+                // Potentially revert UI to a safe state, e.g., disable joystick if error indicates not calibrated
+                document.getElementById('joystick_container').style.opacity = 0.5;
+                document.getElementById('stop_button').disabled = true;
+                document.getElementById('start_button').disabled = false; // Allow trying to start again
             });
         }        // New joystick coordinate sending function
         function sendJoystickCoordinates(x, y, zone = '') {
@@ -230,7 +253,12 @@
             });
         }
 
+        // ★削除: sendDirectCommand関数も削除（WebContentManager.cppのsendControlCommand()を使用）
+        // function sendDirectCommand(command) { ... } - REMOVED
 
+        // ★削除: イベントリスナーの重複を防ぐため、WebContentManager.cppで管理
+        // startButton.addEventListener('click', () => sendDirectCommand('start'));
+        // stopButton.addEventListener('click', () => sendDirectCommand('stop'));
 
         function calculateJoystickValues(event) {
             let x, y;
@@ -319,16 +347,22 @@
         }joystickHandle.addEventListener('mousedown', onDragStart);
         joystickHandle.addEventListener('touchstart', onDragStart, { passive: false });
 
-        // Initialize on page load
+        // Simple initialization - main initialization is handled by WebContentManager
         document.addEventListener('DOMContentLoaded', (event) => {
-            console.log('Page loaded');
-            const stopButton = document.getElementById('stop');
-            const startButton = document.getElementById('start');
-            const statusDisplay = document.getElementById('status_display');
-            
-            if (stopButton) stopButton.disabled = true;
-            if (startButton) startButton.disabled = false;
-            if (statusDisplay) statusDisplay.textContent = 'Ready. Press START to begin.';
+            console.log('Data index.html - DOMContentLoaded');
+            // Set initial state
+            if (document.getElementById('joystick-base')) {
+                document.getElementById('joystick-base').style.opacity = 0.5;
+            }
+            if (document.getElementById('stop')) {
+                document.getElementById('stop').disabled = true;
+            }
+            if (document.getElementById('start')) {
+                document.getElementById('start').disabled = false;
+            }
+            if (document.getElementById('status_display')) {
+                document.getElementById('status_display').textContent = 'Ready. Press START to begin.';
+            }
         });
 
     </script>

@@ -1,24 +1,11 @@
 #include "WebServerManager.h"
-#include "WebSocketManager.h"
 #include <ArduinoJson.h>
-#include <SPIFFS.h>
 
 WebServerManager::WebServerManager(MotorController& motorController) 
-    : server_(80), motorController_(motorController), webSocketManager_(nullptr) {
-}
-
-void WebServerManager::setWebSocketManager(WebSocketManager* wsManager) {
-    webSocketManager_ = wsManager;
+    : server_(80), motorController_(motorController) {
 }
 
 void WebServerManager::begin() {
-    // Initialize SPIFFS for serving static files
-    if (!SPIFFS.begin(true)) {
-        Serial.println("[HTTP] SPIFFS Mount Failed");
-    } else {
-        Serial.println("[HTTP] SPIFFS Mounted Successfully");
-    }
-    
     setupRoutes();
     server_.begin();
     Serial.println("[HTTP] HTTP server started for serving web files.");
@@ -35,25 +22,11 @@ void WebServerManager::setupRoutes() {
 }
 
 void WebServerManager::handleRoot() {
-    // Serve index.html from SPIFFS
-    File file = SPIFFS.open("/index.html", "r");
-    if (!file) {
-        Serial.println("[HTTP] Failed to open /index.html");
-        server_.send(404, "text/plain", "index.html not found");
-        return;
-    }
-    
-    server_.streamFile(file, "text/html");
-    file.close();
-    Serial.println("[HTTP] Served index.html from SPIFFS");
+    String html = webContentManager_.getCompleteHTML();
+    server_.send(200, "text/html; charset=utf-8", html);
 }
 
 void WebServerManager::handleControl() {
-    // Notify WebSocketManager of HTTP activity for connection status tracking
-    if (webSocketManager_) {
-        webSocketManager_->notifyHttpActivity();
-    }
-    
     if (server_.hasArg("plain")) {
         String body = server_.arg("plain");
         StaticJsonDocument<256> doc;
@@ -83,22 +56,16 @@ void WebServerManager::handleControl() {
             const char* action = doc["action"].as<const char*>();
             
             if (strcmp(action, "start") == 0) {
-                if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
-                    // Clear emergency stop
-                    motorController_.clearEmergencyStop();
-                    server_.send(200, "application/json", "{\"status\":\"緊急停止を解除しました。再度STARTを押してください。\"}");
-                } else if (!motorController_.isCalibrated()) {
-                    // First run - perform calibration
+                if (!motorController_.isCalibrated()) {
                     motorController_.calibrateESCs();
-                    server_.send(200, "application/json", "{\"status\":\"キャリブレーション完了。操作可能です。\"}");
+                    server_.send(200, "application/json", "{\"status\":\"Calibration complete\"}");
                 } else {
-                    // Already calibrated - resume operation
                     motorController_.resume();
-                    server_.send(200, "application/json", "{\"status\":\"操作開始。ジョイスティックで制御できます。\"}");
+                    server_.send(200, "application/json", "{\"status\":\"Motors started\"}");
                 }
             } else if (strcmp(action, "stop") == 0) {
                 motorController_.stopMotors();
-                server_.send(200, "application/json", "{\"status\":\"モーター停止。再開にはSTARTを押してください。\"}");
+                server_.send(200, "application/json", "{\"status\":\"Motors stopped\"}");
             } else {
                 server_.send(400, "application/json", "{\"error\":\"Unknown action\"}");
             }
