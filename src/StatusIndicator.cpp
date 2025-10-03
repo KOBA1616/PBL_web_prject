@@ -47,7 +47,7 @@ void StatusIndicator::updateBlinkStates() {
 // Calculate LED states based on system status
 void StatusIndicator::calculateLEDStates(
     ConnectionStatus conn_status, MotorState motor_state,
-    bool is_calibrating, bool is_calibrated, bool http_accessed,
+    bool is_calibrating, bool is_calibrated, bool first_start_pending, bool http_accessed,
     bool& emergency_led, bool& motor_led, bool& comm_led) {
     
     // Initialize LED states
@@ -82,10 +82,26 @@ void StatusIndicator::calculateLEDStates(
 
     switch (conn_status) {
         case ConnectionStatus::DISCONNECTED:
-            // If HTTP accessed, turn on comm LED and start motor LED blinking
-            if (http_accessed) {
+            // Check if calibrated and ready for operation
+            if (is_calibrated) {
+                comm_led = true;  // Solid ON when calibrated (system ready)
+                
+                // Special case: First START pending (right after calibration)
+                if (first_start_pending) {
+                    motor_led = true; // Solid ON: Ready for first START
+                }
+                // Check motor state for normal operation
+                else if (motor_state == MotorState::RUNNING) {
+                    motor_led = true; // Solid ON when running
+                } else if (motor_state == MotorState::STOPPED) {
+                    motor_led = blink_state_; // Blink when stopped (waiting for START)
+                } else {
+                    motor_led = blink_state_; // Default: blink
+                }
+            } else if (http_accessed) {
+                // If HTTP accessed but not calibrated, turn on comm LED and blink motor LED
                 comm_led = true;
-                motor_led = blink_state_; // Blink when HTTP connected
+                motor_led = blink_state_; // Blink when HTTP connected but not calibrated
             } else {
                 comm_led = blink_state_;
                 motor_led = false;
@@ -100,16 +116,20 @@ void StatusIndicator::calculateLEDStates(
         case ConnectionStatus::CONNECTED:
             comm_led = true;
             
-            if (motor_state == MotorState::RUNNING) {
-                motor_led = true; // Solid ON when motors are running
+            // Special case: First START pending (right after calibration)
+            if (first_start_pending) {
+                motor_led = true; // Solid ON: Ready for first START
+            }
+            else if (motor_state == MotorState::RUNNING) {
+                motor_led = true; // Solid ON when motors are running (after START button)
             } else if (motor_state == MotorState::REDUCED_POWER) {
                 motor_led = blink_state_; // Slow blink (500ms) during reduced power
-            } else if (motor_state == MotorState::STOPPED && is_calibrated) {
-                // Calibration complete and ready for operation - turn ON
-                motor_led = true; // Solid ON when calibrated and ready to operate
+            } else if (motor_state == MotorState::STOPPED) {
+                // STOPPED state (after STOP button or before START) - always blink
+                motor_led = blink_state_; // Blink to indicate waiting for START button
             } else {
-                // STOPPED but not calibrated yet - blink
-                motor_led = blink_state_; // Blink when not immediately controllable
+                // Fallback - should not reach here
+                motor_led = blink_state_;
             }
             break;
 
@@ -120,11 +140,11 @@ void StatusIndicator::calculateLEDStates(
 }
 
 void StatusIndicator::update(ConnectionStatus conn_status, MotorState motor_state, 
-                            bool is_calibrating, bool is_calibrated, bool http_accessed) {
+                            bool is_calibrating, bool is_calibrated, bool first_start_pending, bool http_accessed) {
     updateBlinkStates();
     
     bool emergency_led, motor_led, comm_led;
-    calculateLEDStates(conn_status, motor_state, is_calibrating, is_calibrated, http_accessed,
+    calculateLEDStates(conn_status, motor_state, is_calibrating, is_calibrated, first_start_pending, http_accessed,
                       emergency_led, motor_led, comm_led);
 
     // Apply the final calculated states to the physical LEDs

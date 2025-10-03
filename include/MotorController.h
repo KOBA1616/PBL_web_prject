@@ -47,6 +47,7 @@ public:
     MotorState getMotorState();
     void setMotorState(MotorState new_state);
     bool isEmergencyStopped() const;
+    bool isFirstStartPending() const; // Check if waiting for first START after calibration
 
 private:
     Servo leftMotor_;
@@ -62,6 +63,7 @@ private:
     MotorState motor_state_;
     bool is_calibrating_;
     bool calibrated_;
+    bool first_start_pending_; // True after calibration, false after first START
     bool physical_emergency_stop_latched_;
     bool pulse_signals_started_;
     unsigned long lastCommandTime_;

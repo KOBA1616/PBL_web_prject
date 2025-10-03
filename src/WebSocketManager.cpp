@@ -59,10 +59,14 @@ void WebSocketManager::loop() {
             if (reconnection_attempts_ >= MAX_RECONNECT_ATTEMPTS) {
                 Serial.println("[WSS] Reconnection failed after 3 attempts (6 sec). Triggering E-STOP.");
                 connection_status_ = ConnectionStatus::CONNECTION_LOST_PERMANENTLY;
+                Serial.printf("[WSS] Connection status set to: %d (CONNECTION_LOST_PERMANENTLY)\\n", 
+                             static_cast<int>(connection_status_));
                 
                 // Emergency stop: Sets motor state to EMERGENCY_STOP and stops all motors (1100μs)
                 motorController_.emergencyStop();
                 Serial.println("[WSS] Emergency stop executed. Motors entering decay mode.");
+                Serial.printf("[WSS] Motor state after emergencyStop(): %d (should be 3 for EMERGENCY_STOP)\\n",
+                             static_cast<int>(motorController_.getMotorState()));
                 
                 // Release controller lock - allow new connections to take control after emergency clear
                 controller_active_ = false;

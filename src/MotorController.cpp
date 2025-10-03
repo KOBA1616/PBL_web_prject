@@ -24,6 +24,7 @@ void MotorController::reset() {
     motor_state_ = MotorState::STOPPED;
     calibrated_ = false;
     is_calibrating_ = false;
+    first_start_pending_ = false; // Will be set to true after calibration
     physical_emergency_stop_latched_ = false;
     pulse_signals_started_ = false;
     lastCommandTime_ = 0;
@@ -67,6 +68,13 @@ void MotorController::startPulseSignals() {
 
 // Calibrate ESCs
 void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint16_t neutral_pulse) {
+    // Guard: Only allow calibration once per power cycle
+    if (calibrated_) {
+        Serial.println("[MOTOR] WARNING: Calibration already completed. Ignoring request.");
+        Serial.println("[MOTOR] Calibration can only be performed once per power cycle.");
+        return;
+    }
+    
     startPulseSignals();
     is_calibrating_ = true;
     Serial.println("[MOTOR] Starting ESC calibration sequence...");
@@ -79,8 +87,8 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
     auto blinkingDelay = [](unsigned long ms, int led_pin, int brightness) {
         unsigned long start = millis();
         bool led_state = false;
-        const unsigned long blink_interval = 300; // Fast blink ON time
-        const unsigned long off_interval = 200;   // Fast blink OFF time
+        const unsigned long blink_interval = 150; // Very fast blink ON time
+        const unsigned long off_interval = 150;   // Very fast blink OFF time
         unsigned long last_toggle = start;
         
         while (millis() - start < ms) {
@@ -115,8 +123,17 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
     Serial.println("[MOTOR] ESC calibration sequence complete.");
     calibrated_ = true;
     is_calibrating_ = false;
+    first_start_pending_ = true; // Set flag: waiting for first START button
     setMotorState(MotorState::STOPPED); // Keep STOPPED state after calibration
     lastCommandTime_ = millis(); // Update to prevent immediate timeout
+    
+    Serial.println("[MOTOR] ===== Calibration Status =====");
+    Serial.printf("[MOTOR] calibrated_ = %s\n", calibrated_ ? "true" : "false");
+    Serial.printf("[MOTOR] is_calibrating_ = %s\n", is_calibrating_ ? "true" : "false");
+    Serial.printf("[MOTOR] first_start_pending_ = %s\n", first_start_pending_ ? "true" : "false");
+    Serial.printf("[MOTOR] motor_state_ = %d (STOPPED=0, RUNNING=1, REDUCED_POWER=2, EMERGENCY_STOP=3)\n", static_cast<int>(motor_state_));
+    Serial.println("[MOTOR] Motor LED should now be ON (solid) until first START");
+    Serial.println("[MOTOR] ==================================");
 }
 
 // Drive motors based on joystick input
@@ -219,7 +236,9 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
 // Transitions to STOPPED state - joystick input will be ignored
 // Press START button to transition to RUNNING state and enable joystick control
 void MotorController::stopMotors() {
+    first_start_pending_ = false; // Clear flag when STOP is pressed
     setMotorState(MotorState::STOPPED);
+    Serial.println("[MOTOR] STOP button pressed. Motor LED should now BLINK.");
 }
 
 // Emergency stop: decay stop over 1 second
@@ -238,6 +257,8 @@ void MotorController::emergencyStop() {
     
     motor_state_ = MotorState::EMERGENCY_STOP;
     physical_emergency_stop_latched_ = true;
+    
+    Serial.printf("[MOTOR] Motor state set to EMERGENCY_STOP (%d)\n", static_cast<int>(motor_state_));
 }
 
 // Clear emergency stop state without recalibrating
@@ -334,18 +355,27 @@ bool MotorController::isEmergencyStopped() const {
     return physical_emergency_stop_latched_;
 }
 
+bool MotorController::isFirstStartPending() const {
+    return first_start_pending_;
+}
+
 MotorState MotorController::getMotorState() {
     return motor_state_;
 }
 
 void MotorController::resume() {
+    first_start_pending_ = false; // Clear flag when START is pressed
     setMotorState(MotorState::RUNNING);
+    Serial.println("[MOTOR] START button pressed. Motor LED should now be ON (solid).");
 }
 
 void MotorController::setMotorState(MotorState new_state) {
     if (motor_state_ == new_state) return;
 
-    Serial.printf("[MOTOR] State changing from %d to %d\n", static_cast<int>(motor_state_), static_cast<int>(new_state));
+    const char* state_names[] = {"STOPPED", "RUNNING", "REDUCED_POWER", "EMERGENCY_STOP"};
+    Serial.printf("[MOTOR] State changing: %s (%d) -> %s (%d)\n", 
+                  state_names[static_cast<int>(motor_state_)], static_cast<int>(motor_state_),
+                  state_names[static_cast<int>(new_state)], static_cast<int>(new_state));
     motor_state_ = new_state;
 
     switch (motor_state_) {

@@ -82,6 +82,7 @@ void loop() {
         motorController.getMotorState(),
         motorController.isCalibrating(),
         motorController.isCalibrated(),
+        motorController.isFirstStartPending(),
         webServerManager.hasHttpAccess()
     );
 }

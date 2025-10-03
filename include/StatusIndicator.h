@@ -24,7 +24,7 @@ public:
     
     StatusIndicator();
     void begin();
-    void update(ConnectionStatus conn_status, MotorState motor_state, bool is_calibrating, bool is_calibrated, bool http_accessed);
+    void update(ConnectionStatus conn_status, MotorState motor_state, bool is_calibrating, bool is_calibrated, bool first_start_pending, bool http_accessed);
 
 private:
     unsigned long last_blink_time_;
@@ -35,7 +35,7 @@ private:
     void set_led(int pin, bool on);
     void updateBlinkStates();
     void calculateLEDStates(ConnectionStatus conn_status, MotorState motor_state, 
-                           bool is_calibrating, bool is_calibrated, bool http_accessed,
+                           bool is_calibrating, bool is_calibrated, bool first_start_pending, bool http_accessed,
                            bool& emergency_led, bool& motor_led, bool& comm_led);
 };
 
