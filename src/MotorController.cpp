@@ -36,6 +36,13 @@ void MotorController::reset() {
     currentRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
     currentLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
     currentRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
+    
+    is_decaying_ = false;
+    decay_start_time_ = 0;
+    decay_start_left_pulse_ = DEFAULT_ESC_PULSE_STOP_US;
+    decay_start_right_pulse_ = DEFAULT_ESC_PULSE_STOP_US;
+    decay_start_left_reverse_pulse_ = REVERSE_SIGNAL_OFF_US;
+    decay_start_right_reverse_pulse_ = REVERSE_SIGNAL_OFF_US;
 
     if (leftMotor_.attached()) {
         leftMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);

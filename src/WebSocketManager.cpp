@@ -51,8 +51,8 @@ void WebSocketManager::loop() {
             reconnection_attempts_++;
             last_reconnection_time_ = current_time;
 
-            if (reconnection_attempts_ > MAX_RECONNECT_ATTEMPTS) {
-                Serial.println("[WSS] Reconnection failed after max attempts. Triggering E-STOP.");
+            if (reconnection_attempts_ >= MAX_RECONNECT_ATTEMPTS) {
+                Serial.println("[WSS] Reconnection failed after 3 attempts (6 sec). Triggering E-STOP.");
                 connection_status_ = ConnectionStatus::CONNECTION_LOST_PERMANENTLY;
                 
                 // Emergency stop: Sets motor state to EMERGENCY_STOP and stops all motors (1100μs)
@@ -229,23 +229,24 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         motorController_.stopMotors(); // Normal stop, not emergency
         broadcastSystemStatus("モーターは停止しました。再開するにはSTARTを押してください。");
     } else if (strcmp(action, ACTION_START) == 0) {
-        // Case 1: Emergency stop is active. Clear it without recalibrating.
-        if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
-            Serial.println("[WSS] Start received to clear E-STOP.");
-            motorController_.clearEmergencyStop();
-            broadcastSystemStatus("緊急停止を解除しました。再度STARTを押して操作を再開してください。");
-        }
-        // Case 2: Not yet calibrated (first run). Perform initial calibration.
-        else if (!motorController_.isCalibrated()) {
+        // Case 1: Not yet calibrated (first run only). Perform initial calibration.
+        if (!motorController_.isCalibrated()) {
             Serial.println("[WSS] Start received for initial calibration.");
-            broadcastStatusResponse("キャリブレーション中です…");
-            motorController_.calibrateESCs(); // This also sets the LED to solid ON.
+            broadcastStatusResponse("初回キャリブレーション中です…");
+            motorController_.calibrateESCs();
             broadcastSystemStatus("キャリブレーション完了。操作可能です。");
         }
-        // Case 3: Calibrated and stopped. Resume operation.
+        // Case 2: Emergency stop is active. Clear it (1st press) - do NOT resume yet.
+        else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
+            Serial.println("[WSS] Start received to clear E-STOP (1st press).");
+            motorController_.clearEmergencyStop();
+            // Stay in STOPPED state - require 2nd press to resume
+            broadcastSystemStatus("緊急停止を解除しました。再度STARTを押して操作を再開してください。");
+        }
+        // Case 3: Stopped (including after E-STOP clear). Resume operation (2nd press).
         else {
             Serial.println("[WSS] Start received to resume operation.");
-            motorController_.resume(); // This sets state to RUNNING and LED to ON.
+            motorController_.resume();
             broadcastSystemStatus("操作を再開しました。");
         }
     }

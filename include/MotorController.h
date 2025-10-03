@@ -77,6 +77,16 @@ private:
     uint16_t targetLeftReversePulse_;
     uint16_t targetRightReversePulse_;
     
+    // Emergency stop decay control
+    bool is_decaying_;
+    unsigned long decay_start_time_;
+    uint16_t decay_start_left_pulse_;
+    uint16_t decay_start_right_pulse_;
+    uint16_t decay_start_left_reverse_pulse_;
+    uint16_t decay_start_right_reverse_pulse_;
+    static const unsigned long DECAY_DURATION_MS = 1000;
+    static const unsigned long DECAY_UPDATE_INTERVAL_MS = 20;
+    
     // ESC calibration values
     uint16_t esc_pulse_stop_us_;
     uint16_t esc_pulse_forward_high_us_;

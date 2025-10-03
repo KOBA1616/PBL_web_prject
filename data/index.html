@@ -259,11 +259,11 @@
             if (currentTime - lastSentTime > sendInterval) {
                 // Send coordinates with center (0,0) - normalize to -100 to +100 range
                 let normalizedX = Math.round((x / maxDisplacement) * 100);
-                let normalizedY = Math.round((-y / maxDisplacement) * 100); // Invert Y: up = positive
+                let normalizedY = Math.round((-y / maxDisplacement) * 100); // Y軸反転: 上=正
 
-                // Determine zone based on angle from origin with deadzone
-                const DEADZONE_THRESHOLD = 0.15; // 15% deadzone
-                let angle = Math.atan2(-y, x); // -y because we inverted Y axis
+                // 統一座標系でゾーン判定 (Math.atan2基準)
+                const DEADZONE_THRESHOLD = 0.15; // 15% デッドゾーン
+                let angle = Math.atan2(-y, x); // Y軸反転で上向き=正
                 let zone = '';
                 let statusText = '停止中';
                 
