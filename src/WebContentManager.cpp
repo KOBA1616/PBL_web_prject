@@ -21,10 +21,6 @@ String WebContentManager::getCompleteHTML() {
     // Close HTML
     html += String(html_footer);
 
-    if (debugMode_) {
-        Serial.printf("[WebContentManager] Generated HTML size: %d bytes\n", html.length());
-    }
-
     return html;
 }
 

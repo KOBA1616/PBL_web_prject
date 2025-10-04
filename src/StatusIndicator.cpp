@@ -53,36 +53,10 @@ void StatusIndicator::updateBlinkStates() {
 void StatusIndicator::update(const SystemState& state) {
     updateBlinkStates();
     
-    // Validate state consistency
-    if (!state.isValidState()) {
-        Serial.println("[LED] WARNING: Invalid system state detected!");
-        Serial.println(state.getStateDescription().c_str());
-    }
-    
     // Delegate LED calculation to SystemState
     bool emergency_led, motor_led, comm_led;
     state.getLEDStates(emergency_led, motor_led, comm_led, 
                       blink_state_, fast_blink_state_);
-
-    // Debug logging (every 5 seconds to avoid spam)
-    static unsigned long last_led_log = 0;
-    if (millis() - last_led_log > 5000) {
-        Serial.println("[LED] ===== LED STATE DEBUG =====");
-        Serial.printf("[LED] Connection: %d, Motor State: %d\n",
-                     static_cast<int>(state.connection_status),
-                     static_cast<int>(state.motor_state));
-        Serial.printf("[LED] First Start Pending: %s, Emergency Recovery Pending: %s\n",
-                     state.first_start_pending ? "true" : "false",
-                     state.emergency_recovery_pending ? "true" : "false");
-        Serial.printf("[LED] Calculated LED states:\n");
-        Serial.printf("[LED]   Emergency LED: %s\n", emergency_led ? "ON" : "OFF");
-        Serial.printf("[LED]   Motor LED: %s (blink_state=%s)\n", 
-                     motor_led ? "ON/BLINK" : "OFF", blink_state_ ? "true" : "false");
-        Serial.printf("[LED]   Comm LED: %s (blink_state=%s)\n", 
-                     comm_led ? "ON/BLINK" : "OFF", blink_state_ ? "true" : "false");
-        Serial.println("[LED] =================================");
-        last_led_log = millis();
-    }
 
     // Apply the final calculated states to the physical LEDs
     set_led(LED_RED_EMERGENCY_PIN_SI, emergency_led);

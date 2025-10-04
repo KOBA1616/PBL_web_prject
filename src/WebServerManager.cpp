@@ -17,7 +17,6 @@ void WebServerManager::setWebSocketManager(WebSocketManager* wsManager) {
 void WebServerManager::begin() {
     setupRoutes();
     server_.begin();
-    Serial.println("[HTTP] HTTP server started for serving web files.");
 }
 
 void WebServerManager::handleClient() {
@@ -32,7 +31,6 @@ void WebServerManager::setupRoutes() {
 
 void WebServerManager::handleRoot() {
     http_accessed_ = true;  // Mark that HTTP access has occurred
-    Serial.println("[HTTP] Root page accessed - HTTP connection established");
     String html = webContentManager_.getCompleteHTML();
     server_.send(200, "text/html; charset=utf-8", html);
 }
@@ -78,7 +76,6 @@ void WebServerManager::handleControl() {
             if (strcmp(action, "calibrate") == 0) {
                 // Explicit calibration request (HTTP only, used on first run)
                 if (!motorController_.isCalibrated()) {
-                    Serial.println("[HTTP] Starting calibration...");
                     motorController_.calibrateESCs();
                     server_.send(200, "application/json", "{\"status\":\"キャリブレーション完了。WebSocket接続後にSTARTを押してください。\",\"calibrated\":true,\"motor_state\":0}");
                 } else {
@@ -86,24 +83,19 @@ void WebServerManager::handleControl() {
                 }
             } else if (strcmp(action, "start") == 0) {
                 if (!motorController_.isCalibrated()) {
-                    Serial.println("[HTTP] Cannot start - not calibrated");
                     server_.send(400, "application/json", "{\"status\":\"エラー: キャリブレーションが必要です\",\"calibrated\":false,\"motor_state\":0}");
                 } else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
-                    Serial.println("[HTTP] Clearing emergency stop...");
                     motorController_.clearEmergencyStop();
                     server_.send(200, "application/json", "{\"status\":\"緊急停止を解除しました。再度STARTを押してください。\",\"calibrated\":true,\"motor_state\":0}");
                 } else {
-                    Serial.println("[HTTP] Resuming operation...");
                     motorController_.resume();
                     server_.send(200, "application/json", "{\"status\":\"操作を再開しました。\",\"calibrated\":true,\"motor_state\":1}");
                 }
             } else if (strcmp(action, "stop") == 0) {
-                Serial.println("[HTTP] Stopping motors...");
                 motorController_.stopMotors();
                 server_.send(200, "application/json", "{\"status\":\"モーターは停止しました。再開するにはSTARTを押してください。\",\"calibrated\":true,\"motor_state\":0}");
             } else if (strcmp(action, "status") == 0) {
                 // Status check request
-                Serial.println("[HTTP] Status check requested");
                 StaticJsonDocument<256> statusDoc;
                 statusDoc["calibrated"] = motorController_.isCalibrated();
                 statusDoc["motor_state"] = static_cast<int>(motorController_.getMotorState());
