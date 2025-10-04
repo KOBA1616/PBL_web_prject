@@ -124,7 +124,7 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
     Serial.println("[MOTOR] ESC calibration sequence complete.");
     calibrated_ = true;
     is_calibrating_ = false;
-    first_start_pending_ = true; // Set flag: waiting for first START button
+    first_start_pending_ = true; // Set flag: waiting for first START button (2nd START needed)
     setMotorState(MotorState::STOPPED); // Keep STOPPED state after calibration
     lastCommandTime_ = millis(); // Update to prevent immediate timeout
     
@@ -133,7 +133,7 @@ void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint
     Serial.printf("[MOTOR] is_calibrating_ = %s\n", is_calibrating_ ? "true" : "false");
     Serial.printf("[MOTOR] first_start_pending_ = %s\n", first_start_pending_ ? "true" : "false");
     Serial.printf("[MOTOR] motor_state_ = %d (STOPPED=0, RUNNING=1, REDUCED_POWER=2, EMERGENCY_STOP=3)\n", static_cast<int>(motor_state_));
-    Serial.println("[MOTOR] Motor LED should now be ON (solid) until first START");
+    Serial.println("[MOTOR] Motor LED will BLINK until 2nd START button is pressed");
     Serial.println("[MOTOR] ==================================");
 }
 

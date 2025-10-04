@@ -18,10 +18,10 @@ private:
     // Constants
     static constexpr uint16_t WEBSOCKET_PORT = 81;
     static constexpr uint8_t NO_CONTROLLER = 255;
-    static constexpr unsigned long PING_INTERVAL_MS = 2000; // Fast heartbeat for quick disconnect detection
-    static constexpr unsigned long PONG_TIMEOUT_MS = 1000;  // 1 second timeout for response
-    static constexpr int MAX_RECONNECT_ATTEMPTS = 3;
-    static constexpr unsigned long RECONNECT_INTERVAL_MS = 2000;
+    static constexpr unsigned long PING_INTERVAL_MS = 1000; // Very fast heartbeat (1 second) for quick disconnect detection
+    static constexpr unsigned long PONG_TIMEOUT_MS = 500;   // 0.5 second timeout for response
+    static constexpr int MAX_RECONNECT_ATTEMPTS = 2;        // Reduced to 2 attempts for faster emergency stop
+    static constexpr unsigned long RECONNECT_INTERVAL_MS = 1000; // 1 second between reconnect attempts
 
     // JSON Keys
     static const char* KEY_ACTION;

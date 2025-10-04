@@ -29,7 +29,7 @@ const char web_client_js[] PROGMEM = R"JS(
     const WS_RECONNECT_DELAY_MS = 2000;
     let lastPongTime = Date.now();
     let pingInterval = null;
-    const PING_INTERVAL_MS = 2000; // Fast heartbeat (2 seconds) for quick disconnect detection
+    const PING_INTERVAL_MS = 1000; // Very fast heartbeat (1 second) for quick disconnect detection
 
     // === WEBSOCKET CONNECTION ===
     function connectWebSocket() {
