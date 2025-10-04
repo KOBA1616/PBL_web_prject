@@ -194,6 +194,7 @@ struct SystemState {
                     comm_led = true;
                     motor_led = blink_state;
                 } else if (is_calibrated) {
+                    // Motor LED ON if running OR waiting for 2nd START
                     motor_led = (motor_state == MotorState::RUNNING || first_start_pending) 
                                ? true : blink_state;
                 }
@@ -206,6 +207,9 @@ struct SystemState {
                 
             case ConnectionStatus::CONNECTED:
                 comm_led = true;
+                // Motor LED ON (solid) if:
+                // - Running (motor_state == RUNNING)
+                // - Waiting for 2nd START after calibration/emergency (first_start_pending)
                 if (first_start_pending || motor_state == MotorState::RUNNING) {
                     motor_led = true;  // Solid ON
                 } else {

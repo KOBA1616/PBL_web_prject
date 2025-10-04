@@ -365,9 +365,24 @@ void MotorController::updateNormalOperation() {
     unsigned long current_time = millis();
     
     // Timeout check for joystick commands
+    // Note: We keep motor_state as RUNNING even on timeout
+    // This maintains Motor LED in solid ON state during operation
+    // Motors will stop via drive() setting neutral pulses when no input
     if (motor_state_ == MotorState::RUNNING && (current_time - lastCommandTime_ > COMMAND_TIMEOUT_MS)) {
-        Serial.println("[MOTOR] Joystick command timeout. Stopping motors.");
-        setMotorState(MotorState::STOPPED);
+        Serial.println("[MOTOR] Joystick command timeout detected.");
+        Serial.println("[MOTOR] Motors stopped, but keeping RUNNING state for LED.");
+        Serial.println("[MOTOR] Press STOP button to return to STOPPED state.");
+        // Do NOT call setMotorState(MotorState::STOPPED)
+        // This keeps Motor LED ON (solid) as required
+        
+        // Ensure motors are stopped
+        targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+        targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
+        targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
+        targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
+        
+        // Reset timer to avoid spam
+        lastCommandTime_ = current_time;
     }
 
     // Apply smoothing (exponential moving average)
