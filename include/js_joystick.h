@@ -85,7 +85,16 @@ const char js_joystick[] PROGMEM = R"JS(
                 let angle = Math.atan2(-y, x);          // Angle in radians (Y-inverted: unit circle with -y for SVG coords, 0°=right, 90°=up, 180°=left, -90°=down)
                 let normalizedDistance = distance / maxDisplacement;
                 let zone = '';
-                let statusText = '停止中';
+                let statusText = '';
+                
+                // Determine default status text based on state priority
+                if (!isCalibrated) {
+                    statusText = 'STARTボタンを押してキャリブレーションを実行してください';
+                } else if (typeof motorState !== 'undefined' && motorState === 0) {
+                    statusText = '停止中 (STARTボタンを押して操作を再開してください)';
+                } else {
+                    statusText = '停止中';
+                }
                 
                 if (normalizedDistance > DEADZONE_THRESHOLD) {
                     // Convert angle to degrees for easier calculation
@@ -120,8 +129,9 @@ const char js_joystick[] PROGMEM = R"JS(
                             statusText = '後退';
                         }
                     }
-                    statusDisplay.textContent = statusText;
                 }
+                
+                statusDisplay.textContent = statusText;
 
                 sendJoystickCoordinates(normalizedX, normalizedY, maxDisplacement);
                 lastSentTime = currentTime;
@@ -154,7 +164,16 @@ const char js_joystick[] PROGMEM = R"JS(
             joystickHandle.style.cursor = 'grab';
             joystickHandle.style.transform = 'translate(0px, 0px)';
             sendJoystickCoordinates(0, 0, maxDisplacement);
-            statusDisplay.textContent = '停止中';
+            
+            // Prioritize calibration message over stopped state
+            if (!isCalibrated) {
+                statusDisplay.textContent = 'STARTボタンを押してキャリブレーションを実行してください';
+            } else if (typeof motorState !== 'undefined' && motorState === 0) {
+                statusDisplay.textContent = '停止中 (STARTボタンを押して操作を再開してください)';
+            } else {
+                statusDisplay.textContent = '停止中';
+            }
+            
             document.removeEventListener('mousemove', onDrag);
             document.removeEventListener('mouseup', onDragEnd);
             document.removeEventListener('touchmove', onDrag);

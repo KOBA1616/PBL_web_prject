@@ -50,8 +50,9 @@ const char js_core[] PROGMEM = R"JS(
                 if (connectionOverlay) {
                     connectionOverlay.classList.add('hidden');
                 }
+                // Initial message will be updated by checkSystemStatus()
                 if (statusDisplay) {
-                    statusDisplay.textContent = 'サーバーに接続しました';
+                    statusDisplay.textContent = 'サーバーに接続中...';
                 }
                 
                 // Start ping/pong heartbeat
@@ -63,7 +64,7 @@ const char js_core[] PROGMEM = R"JS(
                     }
                 }, PING_INTERVAL_MS);
                 
-                // Check system status on connection
+                // Check system status on connection (will update status display)
                 checkSystemStatus();
             };
             
@@ -213,9 +214,21 @@ const char js_core[] PROGMEM = R"JS(
                 if (data.motor_state !== undefined) {
                     motorState = data.motor_state;
                 }
+                
+                // Update status display based on state priority
                 if (data.status) {
                     statusDisplay.textContent = data.status;
+                } else {
+                    // Set default message based on calibration and motor state
+                    if (!isCalibrated) {
+                        statusDisplay.textContent = 'STARTボタンを押してキャリブレーションを実行してください';
+                    } else if (motorState === 0) {
+                        statusDisplay.textContent = '停止中 (STARTボタンを押して操作を再開してください)';
+                    } else {
+                        statusDisplay.textContent = 'サーバーに接続しました';
+                    }
                 }
+                
                 console.log(`Calibrated: ${isCalibrated}, Motor State: ${motorState}`);
             })
             .catch((error) => {
