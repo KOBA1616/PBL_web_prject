@@ -79,22 +79,42 @@ void WebServerManager::handleControl() {
                 if (!motorController_.isCalibrated()) {
                     Serial.println("[HTTP] Starting calibration...");
                     motorController_.calibrateESCs();
-                    server_.send(200, "application/json", "{\"status\":\"キャリブレーション完了。操作可能です。\"}");
+                    server_.send(200, "application/json", "{\"status\":\"キャリブレーション完了。操作可能です。\",\"calibrated\":true,\"motor_state\":0}");
                 } else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
                     Serial.println("[HTTP] Clearing emergency stop...");
                     motorController_.clearEmergencyStop();
-                    server_.send(200, "application/json", "{\"status\":\"緊急停止を解除しました。再度STARTを押してください。\"}");
+                    server_.send(200, "application/json", "{\"status\":\"緊急停止を解除しました。再度STARTを押してください。\",\"calibrated\":true,\"motor_state\":0}");
                 } else {
                     Serial.println("[HTTP] Resuming operation...");
                     motorController_.resume();
-                    server_.send(200, "application/json", "{\"status\":\"操作を再開しました。\"}");
+                    server_.send(200, "application/json", "{\"status\":\"操作を再開しました。\",\"calibrated\":true,\"motor_state\":1}");
                 }
             } else if (strcmp(action, "stop") == 0) {
                 Serial.println("[HTTP] Stopping motors...");
-                // Normal stop: Transition to STOPPED state
-                // Joystick input will be ignored until START is pressed again
                 motorController_.stopMotors();
-                server_.send(200, "application/json", "{\"status\":\"モーターは停止しました。再開するにはSTARTを押してください。\"}");
+                server_.send(200, "application/json", "{\"status\":\"モーターは停止しました。再開するにはSTARTを押してください。\",\"calibrated\":true,\"motor_state\":0}");
+            } else if (strcmp(action, "status") == 0) {
+                // Status check request
+                Serial.println("[HTTP] Status check requested");
+                StaticJsonDocument<256> statusDoc;
+                statusDoc["calibrated"] = motorController_.isCalibrated();
+                statusDoc["motor_state"] = static_cast<int>(motorController_.getMotorState());
+                
+                if (motorController_.isCalibrated()) {
+                    if (motorController_.getMotorState() == MotorState::RUNNING) {
+                        statusDoc["status"] = "運転中です。";
+                    } else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
+                        statusDoc["status"] = "緊急停止中です。STARTを押して解除してください。";
+                    } else {
+                        statusDoc["status"] = "操作可能です。STARTを押して開始してください。";
+                    }
+                } else {
+                    statusDoc["status"] = "STARTを押してキャリブレーションを実行してください。";
+                }
+                
+                String response;
+                serializeJson(statusDoc, response);
+                server_.send(200, "application/json", response);
             } else {
                 server_.send(400, "application/json", "{\"error\":\"Unknown action\"}");
             }

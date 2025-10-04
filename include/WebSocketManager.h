@@ -4,13 +4,7 @@
 #include <WebSocketsServer.h>
 #include <ArduinoJson.h>
 #include "MotorController.h"
-
-enum class ConnectionStatus {
-    DISCONNECTED,
-    CONNECTED,
-    RECONNECTING,
-    CONNECTION_LOST_PERMANENTLY
-};
+#include "SystemState.h"  // Use unified state definitions
 
 class WebSocketManager {
 public:

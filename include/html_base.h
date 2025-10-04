@@ -53,9 +53,6 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
                 <!-- Lower segment: 180° to 195° -->
                 <path d="M 0,150 A 150,150 0 0,0 5,111 L 49,123 A 105,105 0 0,1 45,150 Z" fill="rgba(100, 200, 100, 0.5)" />
                 
-                <!-- Turn threshold circle (70% radius) - Dashed line (drawn last to be on top) -->
-                <circle cx="150" cy="150" r="105" fill="none" stroke="rgba(100, 200, 100, 0.4)" stroke-width="2" stroke-dasharray="5,5" />
-                
                 <!-- Deadzone circle (15% radius) - Darker gray (drawn last to cover everything) -->
                 <circle cx="150" cy="150" r="22.5" fill="rgba(180, 180, 180, 0.5)" />
             </svg>

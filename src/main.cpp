@@ -4,6 +4,7 @@
 #include "WebServerManager.h"
 #include "WebSocketManager.h"
 #include "StatusIndicator.h"
+#include "SystemState.h"
 
 const char *AP_SSID = "PBL_server";
 const char *AP_PASSWORD = "PBL_pass";
@@ -20,6 +21,9 @@ MotorController motorController(LEFT_MOTOR_PIN, LEFT_MOTOR_reverse_PIN, RIGHT_MO
 WebServerManager webServerManager(motorController);
 WebSocketManager webSocketManager(motorController);
 StatusIndicator statusIndicator; // New centralized status indicator
+
+// Centralized system state
+SystemState systemState;
 
 void setup() {
     WiFi.mode(WIFI_AP);
@@ -61,12 +65,15 @@ void setup() {
 }
 
 void checkEmergencyStop() {
-    static bool emergency_stop_latched = false;
-    if (digitalRead(EMERGENCY_STOP_PIN) == LOW && !emergency_stop_latched) {
-        emergency_stop_latched = true;
+    // Check physical button state
+    if (digitalRead(EMERGENCY_STOP_PIN) == LOW && !systemState.physical_emergency_latched) {
         Serial.println("[MAIN] Physical emergency stop button pressed!");
-        motorController.emergencyStop();
+        Serial.println("[MAIN] Triggering physical emergency stop on MotorController");
+        
+        motorController.physicalEmergencyStop(); // Use physical-specific method
         webSocketManager.broadcastEmergencyStop("物理ボタンによる緊急停止が作動しました。");
+        
+        // SystemState will be updated in loop() by reading from MotorController
     }
 }
 
@@ -76,13 +83,74 @@ void loop() {
     checkEmergencyStop();
     motorController.update();
 
-    // Centralized status update
-    statusIndicator.update(
-        webSocketManager.getConnectionStatus(),
-        motorController.getMotorState(),
-        motorController.isCalibrating(),
-        motorController.isCalibrated(),
-        motorController.isFirstStartPending(),
-        webServerManager.hasHttpAccess()
-    );
+    // ========== Centralized System State Management ==========
+    // Collect state from all components into unified SystemState
+    systemState.connection_status = webSocketManager.getConnectionStatus();
+    systemState.motor_state = motorController.getMotorState();
+    systemState.is_calibrating = motorController.isCalibrating();
+    systemState.is_calibrated = motorController.isCalibrated();
+    systemState.first_start_pending = motorController.isFirstStartPending();
+    systemState.http_accessed = webServerManager.hasHttpAccess();
+    systemState.physical_emergency_latched = motorController.isPhysicalEmergencyLatched();
+    systemState.last_command_time = millis();
+    
+    // Note: Connection-related fields (controller_num, controller_active, 
+    //       reconnection_attempts, reconnection_start_time) are managed internally 
+    //       by WebSocketManager and would require API changes to expose them.
+    //       For now, these fields in systemState remain at default values.
+    
+    // Validate state consistency (optional, can be disabled for performance)
+    static unsigned long last_validation_time = 0;
+    if (millis() - last_validation_time > 5000) {  // Check every 5 seconds
+        if (!systemState.isValidState()) {
+            Serial.println("[MAIN] ===== WARNING: Invalid system state detected! =====");
+            Serial.println(systemState.getStateDescription().c_str());
+        }
+        
+        // Debug: Log current state for LED troubleshooting
+        Serial.println("[MAIN] ===== SYSTEM STATE DEBUG =====");
+        Serial.printf("[MAIN] Connection: %d (0=DISC, 1=CONN, 2=RECON, 3=LOST)\n",
+                     static_cast<int>(systemState.connection_status));
+        Serial.printf("[MAIN] Motor State: %d (0=STOPPED, 1=RUNNING, 2=REDUCED, 3=ESTOP)\n",
+                     static_cast<int>(systemState.motor_state));
+        Serial.printf("[MAIN] First Start Pending: %s\n",
+                     systemState.first_start_pending ? "true" : "false");
+        Serial.printf("[MAIN] Calibrated: %s\n",
+                     systemState.is_calibrated ? "true" : "false");
+        
+        // Calculate expected LED state
+        if (systemState.is_calibrating) {
+            Serial.println("[MAIN] Expected LED: Motor=FAST_BLINK (calibrating)");
+        } else if (systemState.motor_state == MotorState::EMERGENCY_STOP) {
+            Serial.println("[MAIN] ===== EMERGENCY STOP STATE =====");
+            Serial.printf("[MAIN] Physical emergency latched: %s\n", 
+                         systemState.physical_emergency_latched ? "true" : "false");
+            Serial.println("[MAIN] Expected LED:");
+            if (systemState.connection_status == ConnectionStatus::CONNECTION_LOST_PERMANENTLY) {
+                Serial.println("[MAIN]   - Emergency LED: ON");
+                Serial.println("[MAIN]   - Comm LED: BLINKING");
+            } else {
+                Serial.println("[MAIN]   - Emergency LED: ON");
+                Serial.println("[MAIN]   - Comm LED: OFF");
+            }
+        } else if (systemState.connection_status == ConnectionStatus::CONNECTED) {
+            if (systemState.first_start_pending || systemState.motor_state == MotorState::RUNNING) {
+                Serial.println("[MAIN] Expected LED: Motor=ON (solid)");
+                if (systemState.first_start_pending) {
+                    Serial.println("[MAIN]   Reason: first_start_pending=true");
+                } else {
+                    Serial.println("[MAIN]   Reason: motor_state=RUNNING");
+                }
+            } else {
+                Serial.println("[MAIN] Expected LED: Motor=BLINKING");
+                Serial.println("[MAIN]   Reason: motor_state=STOPPED, first_start_pending=false");
+            }
+        }
+        Serial.println("[MAIN] ===================================");
+        
+        last_validation_time = millis();
+    }
+
+    // Update status indicator with unified state
+    statusIndicator.update(systemState);
 }

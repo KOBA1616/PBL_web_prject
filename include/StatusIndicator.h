@@ -2,8 +2,7 @@
 #define STATUS_INDICATOR_H
 
 #include <Arduino.h>
-#include "MotorController.h"
-#include "WebSocketManager.h"
+#include "SystemState.h"
 
 class StatusIndicator {
 public:
@@ -24,7 +23,14 @@ public:
     
     StatusIndicator();
     void begin();
-    void update(ConnectionStatus conn_status, MotorState motor_state, bool is_calibrating, bool is_calibrated, bool first_start_pending, bool http_accessed);
+    
+    // New: Simplified update using SystemState
+    void update(const SystemState& state);
+    
+    // Legacy: Keep old interface for backward compatibility (deprecated)
+    void update(ConnectionStatus conn_status, MotorState motor_state, 
+                bool is_calibrating, bool is_calibrated, 
+                bool first_start_pending, bool http_accessed);
 
 private:
     unsigned long last_blink_time_;
@@ -34,9 +40,6 @@ private:
 
     void set_led(int pin, bool on);
     void updateBlinkStates();
-    void calculateLEDStates(ConnectionStatus conn_status, MotorState motor_state, 
-                           bool is_calibrating, bool is_calibrated, bool first_start_pending, bool http_accessed,
-                           bool& emergency_led, bool& motor_led, bool& comm_led);
 };
 
 #endif // STATUS_INDICATOR_H

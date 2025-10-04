@@ -3,13 +3,7 @@
 
 #include <Arduino.h>
 #include <Servo.h>
-
-enum class MotorState {
-    STOPPED,
-    RUNNING,
-    REDUCED_POWER, // For reconnecting
-    EMERGENCY_STOP
-};
+#include "SystemState.h"  // Use unified state definitions
 
 class MotorController {
 public:
@@ -36,6 +30,7 @@ public:
     void drive(float joystick_x, float joystick_y, float joystick_radius = DEFAULT_MAX_JOYSTICK_DISPLACEMENT, const char* zone = "");
     void stopMotors();
     void emergencyStop();
+    void physicalEmergencyStop(); // Emergency stop triggered by physical button
     void reset();
     void update();
     void resume();
@@ -48,6 +43,7 @@ public:
     void setMotorState(MotorState new_state);
     bool isEmergencyStopped() const;
     bool isFirstStartPending() const; // Check if waiting for first START after calibration
+    bool isPhysicalEmergencyLatched() const; // Check if physical emergency button was pressed
 
 private:
     Servo leftMotor_;

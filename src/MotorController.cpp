@@ -236,14 +236,28 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
 // Transitions to STOPPED state - joystick input will be ignored
 // Press START button to transition to RUNNING state and enable joystick control
 void MotorController::stopMotors() {
-    first_start_pending_ = false; // Clear flag when STOP is pressed
+    Serial.println("[MOTOR] STOP button pressed.");
+    Serial.printf("[MOTOR] Before stop - motor_state: %d, first_start_pending: %s\n",
+                  static_cast<int>(motor_state_), first_start_pending_ ? "true" : "false");
+    
+    // Clear first_start_pending when user presses STOP
+    // This ensures Motor LED will blink after calibration->STOP
+    if (first_start_pending_) {
+        Serial.println("[MOTOR] Clearing first_start_pending flag on STOP button press");
+        first_start_pending_ = false;
+    }
+    
     setMotorState(MotorState::STOPPED);
-    Serial.println("[MOTOR] STOP button pressed. Motor LED should now BLINK.");
+    
+    Serial.println("[MOTOR] Motors stopped (safe stop).");
+    Serial.printf("[MOTOR] After stop - motor_state: %d, first_start_pending: %s\n",
+                  static_cast<int>(motor_state_), first_start_pending_ ? "true" : "false");
+    Serial.println("[MOTOR] Motor LED should be BLINKING - motor is STOPPED");
 }
 
-// Emergency stop: decay stop over 1 second
+// Emergency stop: decay stop over 1 second (for communication loss)
 void MotorController::emergencyStop() {
-    Serial.println("[MOTOR] Emergency stop triggered! Starting decay...");
+    Serial.println("[MOTOR] Emergency stop triggered (communication loss)! Starting decay...");
     
     // Start decay process
     is_decaying_ = true;
@@ -256,9 +270,32 @@ void MotorController::emergencyStop() {
     decay_start_right_reverse_pulse_ = currentRightReversePulse_;
     
     motor_state_ = MotorState::EMERGENCY_STOP;
-    physical_emergency_stop_latched_ = true;
+    // Note: physical_emergency_stop_latched_ is NOT set here (communication loss)
     
     Serial.printf("[MOTOR] Motor state set to EMERGENCY_STOP (%d)\n", static_cast<int>(motor_state_));
+    Serial.printf("[MOTOR] Physical emergency latched: %s (should be false for comm loss)\n", 
+                  physical_emergency_stop_latched_ ? "true" : "false");
+}
+
+// Physical emergency stop: triggered by physical button press
+void MotorController::physicalEmergencyStop() {
+    Serial.println("[MOTOR] Physical emergency stop button pressed! Starting decay...");
+    
+    // Start decay process
+    is_decaying_ = true;
+    decay_start_time_ = millis();
+    
+    // Store current pulse values as decay start point
+    decay_start_left_pulse_ = currentLeftPulse_;
+    decay_start_right_pulse_ = currentRightPulse_;
+    decay_start_left_reverse_pulse_ = currentLeftReversePulse_;
+    decay_start_right_reverse_pulse_ = currentRightReversePulse_;
+    
+    motor_state_ = MotorState::EMERGENCY_STOP;
+    physical_emergency_stop_latched_ = true; // Set flag for physical button
+    
+    Serial.printf("[MOTOR] Motor state set to EMERGENCY_STOP (%d)\n", static_cast<int>(motor_state_));
+    Serial.println("[MOTOR] Physical emergency latched: true");
 }
 
 // Clear emergency stop state without recalibrating
@@ -359,14 +396,25 @@ bool MotorController::isFirstStartPending() const {
     return first_start_pending_;
 }
 
+bool MotorController::isPhysicalEmergencyLatched() const {
+    return physical_emergency_stop_latched_;
+}
+
 MotorState MotorController::getMotorState() {
     return motor_state_;
 }
 
 void MotorController::resume() {
-    first_start_pending_ = false; // Clear flag when START is pressed
+    // Clear first_start_pending flag when START is pressed (handles post-calibration case)
+    if (first_start_pending_) {
+        Serial.println("[MOTOR] Clearing first_start_pending flag (post-calibration START).");
+        first_start_pending_ = false;
+    }
     setMotorState(MotorState::RUNNING);
-    Serial.println("[MOTOR] START button pressed. Motor LED should now be ON (solid).");
+    Serial.println("[MOTOR] START button pressed. Motors resumed.");
+    Serial.printf("[MOTOR] Motor state: RUNNING, first_start_pending: %s\n", 
+                  first_start_pending_ ? "true" : "false");
+    Serial.println("[MOTOR] Motor LED should now be ON (solid).");
 }
 
 void MotorController::setMotorState(MotorState new_state) {

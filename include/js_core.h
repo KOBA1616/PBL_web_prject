@@ -79,10 +79,42 @@ const char js_core[] PROGMEM = R"JS(
             });
         }
 
+        // === STATUS CHECK FUNCTION ===
+        function checkSystemStatus() {
+            fetch('/control', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ action: 'status' })
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('System status:', data);
+                if (data.calibrated !== undefined) {
+                    isCalibrated = data.calibrated;
+                }
+                if (data.motor_state !== undefined) {
+                    motorState = data.motor_state;
+                }
+                if (data.status) {
+                    statusDisplay.textContent = data.status;
+                } else if (isCalibrated) {
+                    statusDisplay.textContent = '操作可能です。STARTを押して開始してください。';
+                } else {
+                    statusDisplay.textContent = 'STARTを押してキャリブレーションを実行してください。';
+                }
+                console.log(`Calibrated: ${isCalibrated}, Motor State: ${motorState}`);
+            })
+            .catch((error) => {
+                console.error('Status check error:', error);
+                statusDisplay.textContent = 'Ready. Press START to begin.';
+            });
+        }
+
         // === INITIALIZATION ===
         document.addEventListener('DOMContentLoaded', (event) => {
             console.log('Joystick control initialized');
-            statusDisplay.textContent = 'Ready. Press START to begin.';
             
             // Hide connection overlay on page load
             const connectionOverlay = document.getElementById('connection-overlay');
@@ -97,6 +129,9 @@ const char js_core[] PROGMEM = R"JS(
             if (stopButton) {
                 stopButton.addEventListener('click', () => sendControlCommand('stop'));
             }
+            
+            // Check system status on page load
+            checkSystemStatus();
         });
 )JS";
 
