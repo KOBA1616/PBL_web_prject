@@ -9,9 +9,14 @@ const char js_joystick[] PROGMEM = R"JS(
         const joystickBase = document.getElementById('joystick-base');
         const joystickHandle = document.getElementById('joystick-handle');
 
+        // Safety check for joystick elements
+        if (!joystickBase || !joystickHandle) {
+            console.error('Joystick elements not found');
+        }
+
         let isDragging = false;
         let joystickCenterX, joystickCenterY;
-        let maxDisplacement = joystickBase.offsetWidth / 2 - joystickHandle.offsetWidth / 2;  // 300/2 - 96/2 = 102px
+        let maxDisplacement = joystickBase ? (joystickBase.offsetWidth / 2 - (joystickHandle ? joystickHandle.offsetWidth / 2 : 48)) : 102;
         let lastSentTime = 0;
         const sendInterval = 50;
 
@@ -156,8 +161,13 @@ const char js_joystick[] PROGMEM = R"JS(
             document.removeEventListener('touchend', onDragEnd);
         }
 
-        joystickHandle.addEventListener('mousedown', onDragStart);
-        joystickHandle.addEventListener('touchstart', onDragStart, { passive: false });
+        // Add event listeners only if elements exist
+        if (joystickHandle) {
+            joystickHandle.addEventListener('mousedown', onDragStart);
+            joystickHandle.addEventListener('touchstart', onDragStart, { passive: false });
+        } else {
+            console.error('Cannot attach joystick listeners - joystickHandle not found');
+        }
 )JS";
 
 #endif // JS_JOYSTICK_H

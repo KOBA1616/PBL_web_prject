@@ -30,13 +30,29 @@ const char js_core[] PROGMEM = R"JS(
             const wsUrl = protocol + '//' + window.location.hostname + ':81/';
             
             console.log('Connecting to WebSocket:', wsUrl);
-            ws = new WebSocket(wsUrl);
+            
+            try {
+                ws = new WebSocket(wsUrl);
+            } catch (error) {
+                console.error('Failed to create WebSocket:', error);
+                if (connectionOverlay) {
+                    connectionOverlay.classList.remove('hidden');
+                }
+                if (statusDisplay) {
+                    statusDisplay.textContent = 'WebSocket接続エラー: ' + error.message;
+                }
+                return;
+            }
             
             ws.onopen = function() {
                 console.log('WebSocket connected');
                 wsReconnectAttempts = 0;
-                connectionOverlay.classList.add('hidden');
-                statusDisplay.textContent = 'サーバーに接続しました';
+                if (connectionOverlay) {
+                    connectionOverlay.classList.add('hidden');
+                }
+                if (statusDisplay) {
+                    statusDisplay.textContent = 'サーバーに接続しました';
+                }
                 
                 // Start ping/pong heartbeat
                 if (pingInterval) clearInterval(pingInterval);
@@ -82,7 +98,9 @@ const char js_core[] PROGMEM = R"JS(
             
             ws.onerror = function(error) {
                 console.error('WebSocket error:', error);
-                statusDisplay.textContent = 'WebSocket接続エラー';
+                if (statusDisplay) {
+                    statusDisplay.textContent = 'WebSocket接続エラー';
+                }
             };
             
             ws.onclose = function() {
@@ -95,16 +113,24 @@ const char js_core[] PROGMEM = R"JS(
                 // Attempt reconnection
                 if (wsReconnectAttempts < MAX_WS_RECONNECT_ATTEMPTS) {
                     wsReconnectAttempts++;
-                    connectionOverlay.classList.remove('hidden');
-                    statusDisplay.textContent = `再接続中... (${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS})`;
+                    if (connectionOverlay) {
+                        connectionOverlay.classList.remove('hidden');
+                    }
+                    if (statusDisplay) {
+                        statusDisplay.textContent = `再接続中... (${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS})`;
+                    }
                     
                     setTimeout(() => {
                         console.log(`Reconnection attempt ${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS}`);
                         connectWebSocket();
                     }, WS_RECONNECT_DELAY_MS);
                 } else {
-                    connectionOverlay.classList.remove('hidden');
-                    statusDisplay.textContent = '接続が失われました。ページを更新してください。';
+                    if (connectionOverlay) {
+                        connectionOverlay.classList.remove('hidden');
+                    }
+                    if (statusDisplay) {
+                        statusDisplay.textContent = '接続が失われました。ページを更新してください。';
+                    }
                 }
             };
         }
@@ -113,7 +139,9 @@ const char js_core[] PROGMEM = R"JS(
         function sendWebSocketCommand(action, data = {}) {
             if (!ws || ws.readyState !== WebSocket.OPEN) {
                 console.error('WebSocket not connected');
-                statusDisplay.textContent = 'WebSocket接続がありません';
+                if (statusDisplay) {
+                    statusDisplay.textContent = 'WebSocket接続がありません';
+                }
                 return;
             }
             
@@ -124,9 +152,10 @@ const char js_core[] PROGMEM = R"JS(
 
         // === FALLBACK HTTP COMMAND (for calibration only) ===
         function sendControlCommand(command, data = {}) {
-        // === FALLBACK HTTP COMMAND (for calibration only) ===
-        function sendControlCommand(command, data = {}) {
-            const statusDisplay = document.getElementById('status_display');
+            if (!statusDisplay) {
+                console.error('statusDisplay element not found');
+                return;
+            }
             statusDisplay.textContent = 'Sending command...';
 
             let body = { action: command, ...data };
@@ -214,6 +243,20 @@ const char js_core[] PROGMEM = R"JS(
         document.addEventListener('DOMContentLoaded', (event) => {
             console.log('Joystick control initialized (WebSocket version)');
             
+            // Verify all required elements exist
+            if (!startButton) {
+                console.error('START button not found');
+            }
+            if (!stopButton) {
+                console.error('STOP button not found');
+            }
+            if (!statusDisplay) {
+                console.error('Status display not found');
+            }
+            if (!connectionOverlay) {
+                console.warn('Connection overlay not found - will skip overlay control');
+            }
+            
             // Setup button event listeners
             if (startButton) {
                 startButton.addEventListener('click', handleStartButton);
@@ -223,7 +266,14 @@ const char js_core[] PROGMEM = R"JS(
             }
             
             // Connect WebSocket
-            connectWebSocket();
+            try {
+                connectWebSocket();
+            } catch (error) {
+                console.error('Failed to connect WebSocket:', error);
+                if (statusDisplay) {
+                    statusDisplay.textContent = 'WebSocket接続エラー: ' + error.message;
+                }
+            }
         });
 )JS";
 

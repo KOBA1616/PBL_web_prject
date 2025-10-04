@@ -20,7 +20,7 @@ const char html_body_start[] PROGMEM = R"HTML(    </style>
 </head>
 <body>
     <button id="refresh-button" onclick="location.reload()">&#x21bb;</button>
-    <div id="connection-overlay">
+    <div id="connection-overlay" class="hidden">
         <div id="connection-status-text"></div>
     </div>
     <!-- DEVICE_STATUS_INJECTION -->

@@ -2,9 +2,7 @@
 #include "WebContentManager.h"
 #include "html_base.h"
 #include "css_styles.h"
-#include "js_error_handling.h"
-#include "js_core.h"
-#include "js_joystick.h"
+#include "web_client.h"  // Unified JavaScript (WebSocket + Joystick + Error Handling)
 
 WebContentManager::WebContentManager() : debugMode_(false), verboseLogging_(false) {
 }
@@ -12,15 +10,13 @@ WebContentManager::WebContentManager() : debugMode_(false), verboseLogging_(fals
 String WebContentManager::getCompleteHTML() {
     String html;
 
-    // Build complete HTML (HTTP POST version - no WebSocket)
+    // Build complete HTML (WebSocket version)
     html = String(html_header);
     html += String(css_styles);
     html += String(html_body_start);
 
-    // Add JavaScript modules
-    html += String(js_error_handling);
-    html += String(js_core);
-    html += String(js_joystick);
+    // Add unified JavaScript
+    html += String(web_client_js);
     
     // Close HTML
     html += String(html_footer);
@@ -59,13 +55,16 @@ String WebContentManager::getCSSStyles() {
 }
 
 String WebContentManager::getJavaScriptCore() {
-    return String(js_core);
+    // Legacy method - now returns unified JavaScript
+    return String(web_client_js);
 }
 
 String WebContentManager::getJavaScriptJoystick() {
-    return String(js_joystick);
+    // Legacy method - joystick functionality is now in web_client_js
+    return String(web_client_js);
 }
 
 String WebContentManager::getJavaScriptErrorHandling() {
-    return String(js_error_handling);
+    // Legacy method - error handling is now in web_client_js
+    return String(web_client_js);
 }
