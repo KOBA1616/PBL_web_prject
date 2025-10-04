@@ -26,6 +26,7 @@ void MotorController::reset() {
     is_calibrating_ = false;
     first_start_pending_ = false; // Will be set to true after calibration
     physical_emergency_stop_latched_ = false;
+    emergency_recovery_pending_ = false; // NEW: Reset emergency recovery flag
     pulse_signals_started_ = false;
     lastCommandTime_ = 0;
 
@@ -271,10 +272,13 @@ void MotorController::emergencyStop() {
     
     motor_state_ = MotorState::EMERGENCY_STOP;
     // Note: physical_emergency_stop_latched_ is NOT set here (communication loss)
+    emergency_recovery_pending_ = true; // NEW: Require first START to clear emergency state
     
     Serial.printf("[MOTOR] Motor state set to EMERGENCY_STOP (%d)\n", static_cast<int>(motor_state_));
     Serial.printf("[MOTOR] Physical emergency latched: %s (should be false for comm loss)\n", 
                   physical_emergency_stop_latched_ ? "true" : "false");
+    Serial.printf("[MOTOR] Emergency recovery pending: %s (requires first START to clear)\n",
+                  emergency_recovery_pending_ ? "true" : "false");
 }
 
 // Physical emergency stop: triggered by physical button press
@@ -293,9 +297,12 @@ void MotorController::physicalEmergencyStop() {
     
     motor_state_ = MotorState::EMERGENCY_STOP;
     physical_emergency_stop_latched_ = true; // Set flag for physical button
+    emergency_recovery_pending_ = true; // NEW: Require first START to clear emergency state
     
     Serial.printf("[MOTOR] Motor state set to EMERGENCY_STOP (%d)\n", static_cast<int>(motor_state_));
     Serial.println("[MOTOR] Physical emergency latched: true");
+    Serial.printf("[MOTOR] Emergency recovery pending: %s (requires first START to clear)\n",
+                  emergency_recovery_pending_ ? "true" : "false");
 }
 
 // Clear emergency stop state without recalibrating
@@ -400,21 +407,58 @@ bool MotorController::isPhysicalEmergencyLatched() const {
     return physical_emergency_stop_latched_;
 }
 
+bool MotorController::isEmergencyRecoveryPending() const {
+    return emergency_recovery_pending_;
+}
+
 MotorState MotorController::getMotorState() {
     return motor_state_;
 }
 
 void MotorController::resume() {
-    // Clear first_start_pending flag when START is pressed (handles post-calibration case)
+    Serial.println("[MOTOR] ===== RESUME (START button) =====");
+    Serial.printf("[MOTOR] Current state: motor_state=%d, emergency_recovery_pending=%s, first_start_pending=%s\n",
+                  static_cast<int>(motor_state_),
+                  emergency_recovery_pending_ ? "true" : "false",
+                  first_start_pending_ ? "true" : "false");
+    
+    // Priority 1: Emergency recovery (1st START after emergency stop)
+    if (emergency_recovery_pending_) {
+        Serial.println("[MOTOR] >>> FIRST START after emergency stop <<<");
+        Serial.println("[MOTOR] Clearing emergency recovery flag.");
+        Serial.println("[MOTOR] Setting first_start_pending=true (requires 2nd START for operation)");
+        
+        emergency_recovery_pending_ = false;
+        physical_emergency_stop_latched_ = false; // Clear physical latch too
+        first_start_pending_ = true; // Require second START
+        setMotorState(MotorState::STOPPED);
+        
+        Serial.println("[MOTOR] Emergency state cleared. RED LED OFF.");
+        Serial.println("[MOTOR] Motor state: STOPPED (awaiting 2nd START)");
+        Serial.println("[MOTOR] Motor LED should now be ON (solid) - waiting for 2nd START");
+        Serial.println("[MOTOR] =====================================");
+        return;
+    }
+    
+    // Priority 2: First START after calibration or emergency recovery
     if (first_start_pending_) {
-        Serial.println("[MOTOR] Clearing first_start_pending flag (post-calibration START).");
+        Serial.println("[MOTOR] >>> SECOND START (post-calibration or post-emergency) <<<");
+        Serial.println("[MOTOR] Clearing first_start_pending flag.");
         first_start_pending_ = false;
     }
+    
+    // Reset command timeout timer when starting motors
+    // This prevents immediate timeout after pressing START
+    lastCommandTime_ = millis();
+    Serial.printf("[MOTOR] Command timer reset to %lu ms\n", lastCommandTime_);
+    
     setMotorState(MotorState::RUNNING);
     Serial.println("[MOTOR] START button pressed. Motors resumed.");
     Serial.printf("[MOTOR] Motor state: RUNNING, first_start_pending: %s\n", 
                   first_start_pending_ ? "true" : "false");
     Serial.println("[MOTOR] Motor LED should now be ON (solid).");
+    Serial.println("[MOTOR] Motors are OPERATIONAL - joystick control enabled");
+    Serial.println("[MOTOR] =====================================");
 }
 
 void MotorController::setMotorState(MotorState new_state) {

@@ -44,6 +44,7 @@ struct SystemState {
     bool is_calibrated;
     bool first_start_pending;
     bool physical_emergency_latched;
+    bool emergency_recovery_pending; // NEW: True after emergency stop, requires first START to clear
     
     // ========== UI State ==========
     bool http_accessed;
@@ -63,6 +64,7 @@ struct SystemState {
           is_calibrated(false),
           first_start_pending(false),
           physical_emergency_latched(false),
+          emergency_recovery_pending(false), // NEW: Initialize to false
           http_accessed(false),
           last_command_time(0) {}
     
@@ -169,12 +171,18 @@ struct SystemState {
             return;
         }
         
-        // Priority 2: Emergency stop
-        if (motor_state == MotorState::EMERGENCY_STOP) {
-            emergency_led = true;
+        // Priority 2: Emergency stop (includes emergency_recovery_pending)
+        if (motor_state == MotorState::EMERGENCY_STOP || emergency_recovery_pending) {
+            emergency_led = true; // RED LED ON
             // Blink comm LED if connection loss, solid OFF if physical button
             comm_led = (connection_status == ConnectionStatus::CONNECTION_LOST_PERMANENTLY) 
                       ? blink_state : false;
+            
+            // If emergency_recovery_pending is true (post-emergency, before 1st START),
+            // keep red LED ON but motor LED OFF
+            if (emergency_recovery_pending) {
+                motor_led = false; // Motor LED OFF during recovery wait
+            }
             return;
         }
         

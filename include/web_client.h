@@ -6,7 +6,6 @@
 #include <Arduino.h>
 
 const char web_client_js[] PROGMEM = R"JS(
-<script>
     // ========================================
     // SECTION 1: CORE VARIABLES & WEBSOCKET
     // ========================================
@@ -37,12 +36,21 @@ const char web_client_js[] PROGMEM = R"JS(
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const wsUrl = protocol + '//' + window.location.hostname + ':81/';
         
-        console.log('Connecting to WebSocket:', wsUrl);
+        console.log('=== WebSocket Connection Attempt ===');
+        console.log('Protocol:', protocol);
+        console.log('Hostname:', window.location.hostname);
+        console.log('Full URL:', wsUrl);
+        console.log('Attempt number:', wsReconnectAttempts + 1);
+        
+        if (statusDisplay) {
+            statusDisplay.textContent = 'WebSocket接続中... (' + wsUrl + ')';
+        }
         
         try {
             ws = new WebSocket(wsUrl);
+            console.log('WebSocket object created successfully');
         } catch (error) {
-            console.error('Failed to create WebSocket:', error);
+            console.error('FATAL: Failed to create WebSocket:', error);
             if (connectionOverlay) {
                 connectionOverlay.classList.remove('hidden');
             }
@@ -53,7 +61,8 @@ const char web_client_js[] PROGMEM = R"JS(
         }
         
         ws.onopen = function() {
-            console.log('WebSocket connected');
+            console.log('✅ WebSocket connected successfully!');
+            console.log('Connection state:', ws.readyState);
             wsReconnectAttempts = 0;
             if (connectionOverlay) {
                 connectionOverlay.classList.add('hidden');
@@ -107,14 +116,21 @@ const char web_client_js[] PROGMEM = R"JS(
         };
         
         ws.onerror = function(error) {
-            console.error('WebSocket error:', error);
+            console.error('❌ WebSocket error occurred:', error);
+            console.error('WebSocket state:', ws ? ws.readyState : 'undefined');
+            console.error('Error type:', error.type);
+            console.error('Error target:', error.target);
             if (statusDisplay) {
-                statusDisplay.textContent = 'WebSocket接続エラー';
+                statusDisplay.textContent = 'WebSocket接続エラー (詳細はコンソール参照)';
             }
         };
         
-        ws.onclose = function() {
-            console.log('WebSocket disconnected');
+        ws.onclose = function(event) {
+            console.log('❌ WebSocket disconnected');
+            console.log('Close code:', event.code);
+            console.log('Close reason:', event.reason);
+            console.log('Was clean:', event.wasClean);
+            
             if (pingInterval) {
                 clearInterval(pingInterval);
                 pingInterval = null;
@@ -130,11 +146,12 @@ const char web_client_js[] PROGMEM = R"JS(
                     statusDisplay.textContent = `再接続中... (${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS})`;
                 }
                 
+                console.log(`⏳ Reconnection attempt ${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS} in ${WS_RECONNECT_DELAY_MS}ms`);
                 setTimeout(() => {
-                    console.log(`Reconnection attempt ${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS}`);
                     connectWebSocket();
                 }, WS_RECONNECT_DELAY_MS);
             } else {
+                console.error('❌ Max reconnection attempts reached. Giving up.');
                 if (connectionOverlay) {
                     connectionOverlay.classList.remove('hidden');
                 }
@@ -441,41 +458,81 @@ const char web_client_js[] PROGMEM = R"JS(
 
     // === INITIALIZATION ===
     document.addEventListener('DOMContentLoaded', (event) => {
-        console.log('Web Client initialized (WebSocket + Joystick + Error Handling)');
+        console.log('========================================');
+        console.log('Web Client Initialization Started');
+        console.log('========================================');
+        console.log('Unified JavaScript: WebSocket + Joystick + Error Handling');
+        console.log('Current URL:', window.location.href);
+        console.log('Protocol:', window.location.protocol);
+        console.log('Hostname:', window.location.hostname);
+        console.log('Port:', window.location.port);
         
         // Verify all required elements exist
-        if (!startButton) console.error('START button not found');
-        if (!stopButton) console.error('STOP button not found');
-        if (!statusDisplay) console.error('Status display not found');
-        if (!connectionOverlay) console.warn('Connection overlay not found');
-        if (!joystickBase) console.error('Joystick base not found');
-        if (!joystickHandle) console.error('Joystick handle not found');
+        console.log('--- DOM Element Check ---');
+        if (!startButton) {
+            console.error('❌ START button not found');
+        } else {
+            console.log('✅ START button found');
+        }
+        if (!stopButton) {
+            console.error('❌ STOP button not found');
+        } else {
+            console.log('✅ STOP button found');
+        }
+        if (!statusDisplay) {
+            console.error('❌ Status display not found');
+        } else {
+            console.log('✅ Status display found');
+        }
+        if (!connectionOverlay) {
+            console.warn('⚠️ Connection overlay not found');
+        } else {
+            console.log('✅ Connection overlay found');
+        }
+        if (!joystickBase) {
+            console.error('❌ Joystick base not found');
+        } else {
+            console.log('✅ Joystick base found');
+        }
+        if (!joystickHandle) {
+            console.error('❌ Joystick handle not found');
+        } else {
+            console.log('✅ Joystick handle found');
+        }
         
+        console.log('--- Setting up Event Listeners ---');
         // Setup button event listeners
         if (startButton) {
             startButton.addEventListener('click', handleStartButton);
+            console.log('✅ START button listener attached');
         }
         if (stopButton) {
             stopButton.addEventListener('click', handleStopButton);
+            console.log('✅ STOP button listener attached');
         }
         
         // Setup joystick event listeners
         if (joystickHandle) {
             joystickHandle.addEventListener('mousedown', onDragStart);
             joystickHandle.addEventListener('touchstart', onDragStart, { passive: false });
+            console.log('✅ Joystick listeners attached');
         }
         
+        console.log('--- Initiating WebSocket Connection ---');
         // Connect WebSocket
         try {
             connectWebSocket();
         } catch (error) {
-            console.error('Failed to connect WebSocket:', error);
+            console.error('❌ CRITICAL: Failed to initiate WebSocket connection:', error);
             if (statusDisplay) {
                 statusDisplay.textContent = 'WebSocket接続エラー: ' + error.message;
             }
         }
+        
+        console.log('========================================');
+        console.log('Initialization Complete');
+        console.log('========================================');
     });
-</script>
 )JS";
 
 #endif // WEB_CLIENT_H

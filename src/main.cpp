@@ -92,6 +92,7 @@ void loop() {
     systemState.first_start_pending = motorController.isFirstStartPending();
     systemState.http_accessed = webServerManager.hasHttpAccess();
     systemState.physical_emergency_latched = motorController.isPhysicalEmergencyLatched();
+    systemState.emergency_recovery_pending = motorController.isEmergencyRecoveryPending(); // NEW
     systemState.last_command_time = millis();
     
     // Note: Connection-related fields (controller_num, controller_active, 
@@ -115,6 +116,8 @@ void loop() {
                      static_cast<int>(systemState.motor_state));
         Serial.printf("[MAIN] First Start Pending: %s\n",
                      systemState.first_start_pending ? "true" : "false");
+        Serial.printf("[MAIN] Emergency Recovery Pending: %s\n",
+                     systemState.emergency_recovery_pending ? "true" : "false");
         Serial.printf("[MAIN] Calibrated: %s\n",
                      systemState.is_calibrated ? "true" : "false");
         
