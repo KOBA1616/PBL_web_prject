@@ -72,14 +72,22 @@ void WebServerManager::handleControl() {
             
             server_.send(200, "application/json", "{\"status\":\"Coordinates processed\"}");
         } else if (doc.containsKey("action")) {
-            // Handle action commands (start, stop)
+            // Handle action commands (start, stop, calibrate)
             const char* action = doc["action"].as<const char*>();
             
-            if (strcmp(action, "start") == 0) {
+            if (strcmp(action, "calibrate") == 0) {
+                // Explicit calibration request (HTTP only, used on first run)
                 if (!motorController_.isCalibrated()) {
                     Serial.println("[HTTP] Starting calibration...");
                     motorController_.calibrateESCs();
-                    server_.send(200, "application/json", "{\"status\":\"キャリブレーション完了。操作可能です。\",\"calibrated\":true,\"motor_state\":0}");
+                    server_.send(200, "application/json", "{\"status\":\"キャリブレーション完了。WebSocket接続後にSTARTを押してください。\",\"calibrated\":true,\"motor_state\":0}");
+                } else {
+                    server_.send(200, "application/json", "{\"status\":\"既にキャリブレーション済みです。\",\"calibrated\":true,\"motor_state\":0}");
+                }
+            } else if (strcmp(action, "start") == 0) {
+                if (!motorController_.isCalibrated()) {
+                    Serial.println("[HTTP] Cannot start - not calibrated");
+                    server_.send(400, "application/json", "{\"status\":\"エラー: キャリブレーションが必要です\",\"calibrated\":false,\"motor_state\":0}");
                 } else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
                     Serial.println("[HTTP] Clearing emergency stop...");
                     motorController_.clearEmergencyStop();

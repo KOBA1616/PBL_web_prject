@@ -1,20 +1,130 @@
-// JavaScript Core Functions - Refactored for new UI logic
+// JavaScript Core Functions - WebSocket Version
 #ifndef JS_CORE_H
 #define JS_CORE_H
 
 #include <Arduino.h>
 
 const char js_core[] PROGMEM = R"JS(
-        // === CORE VARIABLES (HTTP POST VERSION) ===
+        // === CORE VARIABLES (WEBSOCKET VERSION) ===
         const startButton = document.getElementById('start');
         const stopButton = document.getElementById('stop');
         const statusDisplay = document.getElementById('status_display');
+        const connectionOverlay = document.getElementById('connection-overlay');
         
         // State tracking
         let isCalibrated = false;
         let motorState = 0; // 0=STOPPED, 1=RUNNING, 2=REDUCED_POWER, 3=EMERGENCY_STOP
+        
+        // WebSocket connection
+        let ws = null;
+        let wsReconnectAttempts = 0;
+        const MAX_WS_RECONNECT_ATTEMPTS = 5;
+        const WS_RECONNECT_DELAY_MS = 2000;
+        let lastPongTime = Date.now();
+        let pingInterval = null;
+        const PING_INTERVAL_MS = 5000;
 
-        // === CONTROL COMMAND FUNCTION (HTTP POST) ===
+        // === WEBSOCKET CONNECTION ===
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = protocol + '//' + window.location.hostname + ':81/';
+            
+            console.log('Connecting to WebSocket:', wsUrl);
+            ws = new WebSocket(wsUrl);
+            
+            ws.onopen = function() {
+                console.log('WebSocket connected');
+                wsReconnectAttempts = 0;
+                connectionOverlay.classList.add('hidden');
+                statusDisplay.textContent = 'サーバーに接続しました';
+                
+                // Start ping/pong heartbeat
+                if (pingInterval) clearInterval(pingInterval);
+                pingInterval = setInterval(() => {
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ action: 'ping' }));
+                        console.log('PING sent');
+                    }
+                }, PING_INTERVAL_MS);
+                
+                // Check system status on connection
+                checkSystemStatus();
+            };
+            
+            ws.onmessage = function(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    console.log('WebSocket message:', data);
+                    
+                    // Handle PONG response
+                    if (data.action === 'pong') {
+                        lastPongTime = Date.now();
+                        console.log('PONG received');
+                        return;
+                    }
+                    
+                    // Update UI based on server messages
+                    if (data.status) {
+                        statusDisplay.textContent = data.status;
+                    }
+                    
+                    // Update state
+                    if (data.calibrated !== undefined) {
+                        isCalibrated = data.calibrated;
+                    }
+                    if (data.motor_state !== undefined) {
+                        motorState = data.motor_state;
+                    }
+                } catch (error) {
+                    console.error('Error parsing WebSocket message:', error);
+                }
+            };
+            
+            ws.onerror = function(error) {
+                console.error('WebSocket error:', error);
+                statusDisplay.textContent = 'WebSocket接続エラー';
+            };
+            
+            ws.onclose = function() {
+                console.log('WebSocket disconnected');
+                if (pingInterval) {
+                    clearInterval(pingInterval);
+                    pingInterval = null;
+                }
+                
+                // Attempt reconnection
+                if (wsReconnectAttempts < MAX_WS_RECONNECT_ATTEMPTS) {
+                    wsReconnectAttempts++;
+                    connectionOverlay.classList.remove('hidden');
+                    statusDisplay.textContent = `再接続中... (${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS})`;
+                    
+                    setTimeout(() => {
+                        console.log(`Reconnection attempt ${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS}`);
+                        connectWebSocket();
+                    }, WS_RECONNECT_DELAY_MS);
+                } else {
+                    connectionOverlay.classList.remove('hidden');
+                    statusDisplay.textContent = '接続が失われました。ページを更新してください。';
+                }
+            };
+        }
+
+        // === WEBSOCKET COMMAND FUNCTION ===
+        function sendWebSocketCommand(action, data = {}) {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                console.error('WebSocket not connected');
+                statusDisplay.textContent = 'WebSocket接続がありません';
+                return;
+            }
+            
+            const message = { action, ...data };
+            ws.send(JSON.stringify(message));
+            console.log('WebSocket command sent:', message);
+        }
+
+        // === FALLBACK HTTP COMMAND (for calibration only) ===
+        function sendControlCommand(command, data = {}) {
+        // === FALLBACK HTTP COMMAND (for calibration only) ===
         function sendControlCommand(command, data = {}) {
             const statusDisplay = document.getElementById('status_display');
             statusDisplay.textContent = 'Sending command...';
@@ -37,13 +147,8 @@ const char js_core[] PROGMEM = R"JS(
                 return response.json();
             })
             .then(data => {
-                console.log('Success:', data);
-                if (!data) {
-                    statusDisplay.textContent = 'Warning: Server returned empty response';
-                    return;
-                }
-
-                if (data.status) {
+                console.log('HTTP Success:', data);
+                if (data && data.status) {
                     statusDisplay.textContent = data.status;
                     
                     // Update state based on server response
@@ -53,28 +158,10 @@ const char js_core[] PROGMEM = R"JS(
                     if (data.motor_state !== undefined) {
                         motorState = data.motor_state;
                     }
-                    
-                    // Also detect calibration completion from status message
-                    if (data.status.includes('キャリブレーション完了') || 
-                        data.status.includes('操作可能')) {
-                        isCalibrated = true;
-                        motorState = 1; // RUNNING
-                    }
-                    // Detect motor resumption
-                    if (data.status.includes('操作を再開')) {
-                        motorState = 1; // RUNNING
-                    }
-                    // Detect motor stop
-                    if (data.status.includes('モーターは停止') || 
-                        data.status.includes('停止しました')) {
-                        motorState = 0; // STOPPED
-                    }
-                } else {
-                    statusDisplay.textContent = 'Command sent, no specific status.';
                 }
             })
             .catch((error) => {
-                console.error('Error:', error);
+                console.error('HTTP Error:', error);
                 statusDisplay.textContent = `Error: ${error.message}`;
             });
         }
@@ -99,39 +186,44 @@ const char js_core[] PROGMEM = R"JS(
                 }
                 if (data.status) {
                     statusDisplay.textContent = data.status;
-                } else if (isCalibrated) {
-                    statusDisplay.textContent = '操作可能です。STARTを押して開始してください。';
-                } else {
-                    statusDisplay.textContent = 'STARTを押してキャリブレーションを実行してください。';
                 }
                 console.log(`Calibrated: ${isCalibrated}, Motor State: ${motorState}`);
             })
             .catch((error) => {
                 console.error('Status check error:', error);
-                statusDisplay.textContent = 'Ready. Press START to begin.';
             });
+        }
+
+        // === BUTTON HANDLERS ===
+        function handleStartButton() {
+            if (!isCalibrated) {
+                // Use HTTP for calibration
+                sendControlCommand('calibrate');
+            } else {
+                // Use WebSocket for START
+                sendWebSocketCommand('start');
+            }
+        }
+        
+        function handleStopButton() {
+            // Use WebSocket for STOP
+            sendWebSocketCommand('stop');
         }
 
         // === INITIALIZATION ===
         document.addEventListener('DOMContentLoaded', (event) => {
-            console.log('Joystick control initialized');
-            
-            // Hide connection overlay on page load
-            const connectionOverlay = document.getElementById('connection-overlay');
-            if (connectionOverlay) {
-                connectionOverlay.classList.add('hidden');
-            }
+            console.log('Joystick control initialized (WebSocket version)');
             
             // Setup button event listeners
             if (startButton) {
-                startButton.addEventListener('click', () => sendControlCommand('start'));
+                startButton.addEventListener('click', handleStartButton);
             }
             if (stopButton) {
-                stopButton.addEventListener('click', () => sendControlCommand('stop'));
+                stopButton.addEventListener('click', handleStopButton);
             }
             
-            // Check system status on page load
-            checkSystemStatus();
+            // Connect WebSocket
+            connectWebSocket();
         });
 )JS";
 

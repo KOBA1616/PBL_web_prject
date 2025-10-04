@@ -1,4 +1,4 @@
-// JavaScript Joystick Controller - HTTP POST Version with Zone Detection
+// JavaScript Joystick Controller - WebSocket Version with Zone Detection
 #ifndef JS_JOYSTICK_H
 #define JS_JOYSTICK_H
 
@@ -15,31 +15,22 @@ const char js_joystick[] PROGMEM = R"JS(
         let lastSentTime = 0;
         const sendInterval = 50;
 
-        // Send joystick coordinates via HTTP POST
-        function sendJoystickCoordinates(x, y, zone = '') {
-            let body = { x: Math.round(x), y: Math.round(y), zone: zone };
-
-            fetch('/control', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(body)
-            })
-            .then(response => {
-                if (!response.ok) {
-                    return response.json().catch(() => response.text()).then(errData => {
-                        throw new Error(`HTTP error ${response.status}`);
-                    });
-                }
-                return response.json();
-            })
-            .then(data => {
-                console.log(`Joystick: x=${x}, y=${y}, zone=${zone}`);
-            })
-            .catch((error) => {
-                console.error('Joystick Error:', error);
-            });
+        // Send joystick coordinates via WebSocket
+        function sendJoystickCoordinates(x, y, max_d) {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                console.warn('WebSocket not connected, cannot send joystick data');
+                return;
+            }
+            
+            let message = { 
+                action: 'joystick',
+                x: Math.round(x), 
+                y: Math.round(y), 
+                max_d: Math.round(max_d) 
+            };
+            
+            ws.send(JSON.stringify(message));
+            // console.log('Joystick:', message); // Uncomment for debugging
         }
 
         function calculateJoystickValues(event) {
@@ -68,8 +59,8 @@ const char js_joystick[] PROGMEM = R"JS(
                 // Check calibration and motor state before processing joystick input
                 if (!isCalibrated) {
                     statusDisplay.textContent = 'STARTボタンを押してキャリブレーションを実行してください';
-                    // Still send coordinates but don't show zone info
-                    sendJoystickCoordinates(0, 0, '');
+                    // Send zero coordinates
+                    sendJoystickCoordinates(0, 0, maxDisplacement);
                     lastSentTime = currentTime;
                     return;
                 }
@@ -78,7 +69,7 @@ const char js_joystick[] PROGMEM = R"JS(
                 if (typeof motorState !== 'undefined' && motorState === 0) {
                     // Motor is STOPPED - send coordinates but don't show zone info
                     statusDisplay.textContent = '停止中 (STARTボタンを押して操作を再開してください)';
-                    sendJoystickCoordinates(0, 0, '');
+                    sendJoystickCoordinates(0, 0, maxDisplacement);
                     lastSentTime = currentTime;
                     return;
                 }
@@ -127,7 +118,7 @@ const char js_joystick[] PROGMEM = R"JS(
                     statusDisplay.textContent = statusText;
                 }
 
-                sendJoystickCoordinates(normalizedX, normalizedY, zone);
+                sendJoystickCoordinates(normalizedX, normalizedY, maxDisplacement);
                 lastSentTime = currentTime;
             }
         }
@@ -157,7 +148,7 @@ const char js_joystick[] PROGMEM = R"JS(
             isDragging = false;
             joystickHandle.style.cursor = 'grab';
             joystickHandle.style.transform = 'translate(0px, 0px)';
-            sendJoystickCoordinates(0, 0, '');
+            sendJoystickCoordinates(0, 0, maxDisplacement);
             statusDisplay.textContent = '停止中';
             document.removeEventListener('mousemove', onDrag);
             document.removeEventListener('mouseup', onDragEnd);
