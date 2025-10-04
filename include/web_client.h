@@ -143,7 +143,12 @@ const char web_client_js[] PROGMEM = R"JS(
                     connectionOverlay.classList.remove('hidden');
                 }
                 if (statusDisplay) {
-                    statusDisplay.textContent = `再接続中... (${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS})`;
+                    // Show "接続中" for first attempt, "再接続中" for subsequent attempts
+                    if (wsReconnectAttempts === 1) {
+                        statusDisplay.textContent = 'WebSocket接続中...';
+                    } else {
+                        statusDisplay.textContent = `再接続中... (${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS})`;
+                    }
                 }
                 
                 console.log(`⏳ Reconnection attempt ${wsReconnectAttempts}/${MAX_WS_RECONNECT_ATTEMPTS} in ${WS_RECONNECT_DELAY_MS}ms`);

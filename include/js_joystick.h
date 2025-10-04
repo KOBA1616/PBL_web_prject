@@ -56,6 +56,17 @@ const char js_joystick[] PROGMEM = R"JS(
 
             joystickHandle.style.transform = `translate(${x}px, ${y}px)`;
 
+            // ===== PRIORITY CHECK: Display status immediately based on state =====
+            // This runs on every frame to ensure immediate feedback
+            if (!isCalibrated) {
+                statusDisplay.textContent = 'STARTボタンを押してキャリブレーションを実行してください';
+                console.log('[Frame] Status set: Calibration required (isCalibrated=' + isCalibrated + ')');
+            } else if (typeof motorState !== 'undefined' && motorState === 0) {
+                statusDisplay.textContent = '停止中 (STARTボタンを押して操作を再開してください)';
+                console.log('[Frame] Status set: Motor stopped (motorState=' + motorState + ')');
+            }
+            // If calibrated and running, status will be updated below based on zone
+
             const currentTime = Date.now();
             if (currentTime - lastSentTime > sendInterval) {
                 let normalizedX = Math.round((x / maxDisplacement) * 100);
@@ -63,7 +74,6 @@ const char js_joystick[] PROGMEM = R"JS(
 
                 // Check calibration and motor state before processing joystick input
                 if (!isCalibrated) {
-                    statusDisplay.textContent = 'STARTボタンを押してキャリブレーションを実行してください';
                     // Send zero coordinates
                     sendJoystickCoordinates(0, 0, maxDisplacement);
                     lastSentTime = currentTime;
@@ -73,7 +83,6 @@ const char js_joystick[] PROGMEM = R"JS(
                 // Check motor state: if STOPPED (0), suppress zone display
                 if (typeof motorState !== 'undefined' && motorState === 0) {
                     // Motor is STOPPED - send coordinates but don't show zone info
-                    statusDisplay.textContent = '停止中 (STARTボタンを押して操作を再開してください)';
                     sendJoystickCoordinates(0, 0, maxDisplacement);
                     lastSentTime = currentTime;
                     return;
@@ -85,15 +94,15 @@ const char js_joystick[] PROGMEM = R"JS(
                 let angle = Math.atan2(-y, x);          // Angle in radians (Y-inverted: unit circle with -y for SVG coords, 0°=right, 90°=up, 180°=left, -90°=down)
                 let normalizedDistance = distance / maxDisplacement;
                 let zone = '';
-                let statusText = '';
                 
-                // Determine default status text based on state priority
+                // Set default status text based on calibration state priority
+                let statusText;
                 if (!isCalibrated) {
                     statusText = 'STARTボタンを押してキャリブレーションを実行してください';
                 } else if (typeof motorState !== 'undefined' && motorState === 0) {
                     statusText = '停止中 (STARTボタンを押して操作を再開してください)';
                 } else {
-                    statusText = '停止中';
+                    statusText = '停止中'; // Only for deadzone when calibrated and running
                 }
                 
                 if (normalizedDistance > DEADZONE_THRESHOLD) {
@@ -131,6 +140,7 @@ const char js_joystick[] PROGMEM = R"JS(
                     }
                 }
                 
+                console.log('[SendInterval] Status text: ' + statusText + ' (isCalibrated=' + isCalibrated + ', motorState=' + motorState + ', zone=' + zone + ')');
                 statusDisplay.textContent = statusText;
 
                 sendJoystickCoordinates(normalizedX, normalizedY, maxDisplacement);
@@ -160,19 +170,24 @@ const char js_joystick[] PROGMEM = R"JS(
 
         function onDragEnd() {
             if (!isDragging) return;
+            console.log('[onDragEnd] Called (isCalibrated=' + isCalibrated + ', motorState=' + motorState + ')');
             isDragging = false;
             joystickHandle.style.cursor = 'grab';
             joystickHandle.style.transform = 'translate(0px, 0px)';
             sendJoystickCoordinates(0, 0, maxDisplacement);
             
             // Prioritize calibration message over stopped state
+            // Note: Immediate status check in calculateJoystickValues() handles real-time display
+            // This only sets status when drag ends
             if (!isCalibrated) {
+                console.log('[onDragEnd] Setting status: Calibration required');
                 statusDisplay.textContent = 'STARTボタンを押してキャリブレーションを実行してください';
             } else if (typeof motorState !== 'undefined' && motorState === 0) {
+                console.log('[onDragEnd] Setting status: Motor stopped');
                 statusDisplay.textContent = '停止中 (STARTボタンを押して操作を再開してください)';
-            } else {
-                statusDisplay.textContent = '停止中';
             }
+            
+            console.log('[onDragEnd] Final status: ' + statusDisplay.textContent);
             
             document.removeEventListener('mousemove', onDrag);
             document.removeEventListener('mouseup', onDragEnd);
