@@ -38,7 +38,6 @@ void WebSocketManager::begin() {
     websocketsServer_.onEvent([this](uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
         this->onWebSocketEvent(num, type, payload, length);
     });
-    Serial.printf("[WSS] WebSocket server started on port %d.\n", WEBSOCKET_PORT);
 }
 
 void WebSocketManager::loop() {
@@ -57,42 +56,15 @@ void WebSocketManager::loop() {
         if (total_elapsed >= next_check_time) {
             reconnection_attempts_++;
 
-            Serial.printf("[WSS] ===== RECONNECTION CHECK POINT =====\n");
-            Serial.printf("[WSS] Attempt: %d/%d\n", reconnection_attempts_, MAX_RECONNECT_ATTEMPTS);
-            Serial.printf("[WSS] Total elapsed: %lu ms\n", total_elapsed);
-            Serial.printf("[WSS] Started at: %lu ms, Current: %lu ms\n", last_reconnection_time_, current_time);
-
             if (reconnection_attempts_ >= MAX_RECONNECT_ATTEMPTS) {
-                Serial.println("[WSS] ========================================");
-                Serial.println("[WSS] ===== EMERGENCY STOP TRIGGERED =====");
-                Serial.println("[WSS] ========================================");
-                Serial.printf("[WSS] Reason: Reconnection timeout after %lu ms\n", total_elapsed);
-                Serial.printf("[WSS] Max attempts (%d) exceeded\n", MAX_RECONNECT_ATTEMPTS);
-                
                 connection_status_ = ConnectionStatus::CONNECTION_LOST_PERMANENTLY;
-                Serial.printf("[WSS] Connection status: %d -> %d (CONNECTION_LOST_PERMANENTLY)\n",
-                             static_cast<int>(ConnectionStatus::RECONNECTING),
-                             static_cast<int>(connection_status_));
                 
                 // Execute emergency stop (communication loss - NOT physical button)
-                Serial.println("[WSS] Calling motorController_.emergencyStop() for communication loss...");
                 motorController_.emergencyStop();
-                Serial.println("[WSS] Emergency stop executed. Motors entering decay mode.");
-                Serial.printf("[WSS] Motor state after emergencyStop(): %d (3=EMERGENCY_STOP)\n",
-                             static_cast<int>(motorController_.getMotorState()));
-                Serial.printf("[WSS] Physical emergency latched: %s (should be false)\n",
-                             motorController_.isPhysicalEmergencyLatched() ? "true" : "false");
                 
                 // Release controller lock
                 controller_active_ = false;
                 controller_num_ = NO_CONTROLLER;
-                Serial.println("[WSS] Controller lock released.");
-                Serial.println("[WSS] ===== LED CHECK =====");
-                Serial.println("[WSS] Expected LED state:");
-                Serial.println("[WSS]   - Emergency LED (Red): ON (solid)");
-                Serial.println("[WSS]   - Communication LED (White): BLINKING");
-                Serial.println("[WSS]   - Motor LED (White): OFF");
-                Serial.println("[WSS] ========================================");
                 
                 // Note: broadcastSystemStatus is NOT called here because all clients are disconnected
                 // Emergency stop LED will indicate the condition via StatusIndicator
@@ -100,7 +72,6 @@ void WebSocketManager::loop() {
                 char msg[128];
                 sprintf(msg, "再接続を試みています... (%d/%d) - 経過時間: %lu ms", 
                        reconnection_attempts_, MAX_RECONNECT_ATTEMPTS, total_elapsed);
-                Serial.println(msg);
                 
                 // Only broadcast if there are other connected clients (non-controller)
                 bool has_other_clients = false;
@@ -142,17 +113,15 @@ void WebSocketManager::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* pay
 
 void WebSocketManager::handleClientConnected(uint8_t num) {
     IPAddress ip = websocketsServer_.remoteIP(num);
-    Serial.printf("[WSS] Client #%u connected from %s\n", num, ip.toString().c_str());
     last_pong_times_[num] = millis();
 
     // If we were in the process of reconnecting, this new connection is considered a success.
     if (connection_status_ == ConnectionStatus::RECONNECTING) {
-        Serial.println("[WSS] Reconnection successful.");
+        // Reconnection successful
     }
     
     // Clear emergency stop if recovering from CONNECTION_LOST_PERMANENTLY
     if (connection_status_ == ConnectionStatus::CONNECTION_LOST_PERMANENTLY) {
-        Serial.println("[WSS] Recovering from connection loss. Clearing emergency stop.");
         motorController_.clearEmergencyStop();
     }
 
@@ -180,41 +149,23 @@ void WebSocketManager::handleClientConnected(uint8_t num) {
 }
 
 void WebSocketManager::handleClientDisconnected(uint8_t num) {
-    Serial.printf("[WSS] ===== CLIENT DISCONNECTED =====\n");
-    Serial.printf("[WSS] Client #%u disconnected\n", num);
     last_pong_times_[num] = 0;
 
     // Check if this was the active controller
     bool was_controller = (controller_active_ && num == controller_num_);
     
-    Serial.printf("[WSS] Disconnect analysis:\n");
-    Serial.printf("[WSS]   - controller_active: %d\n", controller_active_);
-    Serial.printf("[WSS]   - controller_num: %d\n", controller_num_);
-    Serial.printf("[WSS]   - was_controller: %d\n", was_controller);
-    Serial.printf("[WSS]   - current status: %d\n", static_cast<int>(connection_status_));
-    
     if (was_controller) {
-        Serial.println("[WSS] >>> CONTROLLER DISCONNECTED <<<");
-        Serial.println("[WSS] Starting reconnection timeout sequence");
-        
         connection_status_ = ConnectionStatus::RECONNECTING;
         reconnection_attempts_ = 0;
         last_reconnection_time_ = millis(); // Start the timer now
         
-        Serial.printf("[WSS] Reconnection timer started at: %lu ms\n", last_reconnection_time_);
-        Serial.printf("[WSS] Timeout will occur at: %lu ms (6 seconds)\n", 
-                     last_reconnection_time_ + (RECONNECT_INTERVAL_MS * MAX_RECONNECT_ATTEMPTS));
-        
         motorController_.setMotorState(MotorState::REDUCED_POWER); // 30% power during reconnection
-        Serial.printf("[WSS] Motor state set to: %d (REDUCED_POWER)\n", 
-                     static_cast<int>(MotorState::REDUCED_POWER));
         
         broadcastStatusResponse("コントローラーとの接続が切れました。再接続を試みます。");
         
         // IMPORTANT: Do NOT check for other clients here if controller disconnected
         // We must maintain RECONNECTING state for the timeout mechanism to work
         // The timeout will trigger emergency stop after 6 seconds
-        Serial.println("[WSS] =====================================\n");
         return; // Exit early to prevent state overwrite
     }
 
@@ -233,7 +184,6 @@ void WebSocketManager::handleClientDisconnected(uint8_t num) {
         reconnection_attempts_ = 0;
         controller_active_ = false;
         controller_num_ = NO_CONTROLLER;
-        Serial.println("[WSS] Last client disconnected. Status is now DISCONNECTED.");
         motorController_.stopMotors();
     }
 }
@@ -292,7 +242,6 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
             motorController_.drive(joystick_x, joystick_y, joystick_radius);
         }
     } else if (strcmp(action, ACTION_STOP) == 0) {
-        Serial.println("[WSS] Received stop command.");
         // Normal stop: Transition to STOPPED state
         // Joystick input will be ignored until START is pressed again
         motorController_.stopMotors();
@@ -300,21 +249,18 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
     } else if (strcmp(action, ACTION_START) == 0) {
         // Case 1: Not yet calibrated (first run only). Perform initial calibration.
         if (!motorController_.isCalibrated()) {
-            Serial.println("[WSS] Start received for initial calibration.");
             broadcastStatusResponse("初回キャリブレーション中です…");
             motorController_.calibrateESCs();
             broadcastSystemStatus("キャリブレーション完了。操作可能です。");
         }
         // Case 2: Emergency stop is active. Clear it (1st press) - do NOT resume yet.
         else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
-            Serial.println("[WSS] Start received to clear E-STOP (1st press).");
             motorController_.clearEmergencyStop();
             // Stay in STOPPED state - require 2nd press to resume
             broadcastSystemStatus("緊急停止を解除しました。再度STARTを押して操作を再開してください。");
         }
         // Case 3: Stopped (including after E-STOP clear). Resume operation (2nd press).
         else {
-            Serial.println("[WSS] Start received to resume operation.");
             motorController_.resume();
             broadcastSystemStatus("操作を再開しました。");
         }
@@ -324,14 +270,11 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
 bool WebSocketManager::checkControlPermission(uint8_t num) {
     // If controller is active (including RECONNECTING state), only the controller can send commands
     if (controller_active_ && num != controller_num_) {
-        Serial.printf("[WSS] Client #%u denied: Controller #%u is active (status=%d)\n", 
-                      num, controller_num_, static_cast<int>(connection_status_));
         return false; // Another client is in control (or reconnecting)
     }
     
     // If no controller is active, this client can take control
     if (!controller_active_) {
-        Serial.printf("[WSS] Client #%u has taken control.\n", num);
         controller_active_ = true;
         controller_num_ = num;
     }
@@ -421,7 +364,6 @@ void WebSocketManager::checkHeartbeat() {
             if (last_pong_times_[num] == 0) {
                 last_pong_times_[num] = current_time;
                 sendPingToClient(num);
-                Serial.printf("[WSS] New client #%u detected, starting heartbeat tracking\n", num);
                 continue;
             }
 
@@ -429,17 +371,10 @@ void WebSocketManager::checkHeartbeat() {
             
             // Timeout detection: No pong received within expected window
             if (time_since_pong > (PING_INTERVAL_MS + PONG_TIMEOUT_MS)) {
-                Serial.printf("[WSS] ===== CLIENT TIMEOUT DETECTED =====\n");
-                Serial.printf("[WSS] Client #%u heartbeat timeout (%lu ms). Force disconnecting.\n", 
-                             num, time_since_pong);
-                Serial.printf("[WSS] Expected response within: %lu ms\n", PING_INTERVAL_MS + PONG_TIMEOUT_MS);
-                
                 // Force disconnect triggers handleClientDisconnected()
                 websocketsServer_.disconnect(num);
             } else {
                 sendPingToClient(num);
-                Serial.printf("[WSS] PING sent to client #%u (last pong: %lu ms ago)\n", 
-                             num, time_since_pong);
             }
         }
     }
