@@ -264,8 +264,9 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         // Case 1: Not yet calibrated (first run only). Perform initial calibration.
         if (!motorController_.isCalibrated() && !motorController_.isCalibrating()) {
             motorController_.attach(); // Attach motors before calibration
-            broadcastStatusResponse("初回キャリブレーション中です…");
             motorController_.calibrateESCs();
+            was_calibrating_ = true; // Explicitly set flag to track calibration
+            broadcastStatusResponse("初回キャリブレーション中です…");
             // Note: Calibration completion message will be sent in loop() when isCalibrating() becomes false
         }
         // Case 2: Calibration in progress - ignore additional START presses

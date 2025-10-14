@@ -447,9 +447,9 @@ void MotorController::updateCalibrationProcess() {
     const int LED_BRIGHTNESS = 38; // StatusIndicator::WHITE_LED_BRIGHTNESS
     unsigned long elapsed = millis() - calibration_step_start_time_;
     
-    // Fast LED blinking during calibration (150ms interval)
+    // Fast LED blinking during calibration (75ms interval - faster blink)
     static unsigned long last_led_toggle = 0;
-    if (millis() - last_led_toggle >= 150) {
+    if (millis() - last_led_toggle >= 75) {
         static bool led_state = false;
         led_state = !led_state;
         analogWrite(MOTOR_LED_PIN, led_state ? LED_BRIGHTNESS : 0);
@@ -486,7 +486,7 @@ void MotorController::updateCalibrationProcess() {
                 // Calibration complete
                 calibrated_ = true;
                 is_calibrating_ = false;
-                first_start_pending_ = false; // Changed: Don't require second START after calibration
+                first_start_pending_ = true; // Require second START to begin operation
                 calibration_step_ = CalibrationStep::COMPLETE;
                 setMotorState(MotorState::STOPPED);
                 lastCommandTime_ = millis();
