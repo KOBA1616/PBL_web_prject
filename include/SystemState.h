@@ -173,16 +173,19 @@ struct SystemState {
         
         // Priority 2: Emergency stop (includes emergency_recovery_pending)
         if (motor_state == MotorState::EMERGENCY_STOP || emergency_recovery_pending) {
-            emergency_led = true; // RED LED ON
+            // RED LED: Solid ON during emergency, BLINK after cleared (recovery pending)
+            if (motor_state == MotorState::EMERGENCY_STOP) {
+                emergency_led = true; // Solid ON during active emergency stop
+            } else if (emergency_recovery_pending) {
+                emergency_led = blink_state; // BLINK after emergency stop is cleared
+            }
+            
             // Blink comm LED if connection loss, solid OFF if physical button
             comm_led = (connection_status == ConnectionStatus::CONNECTION_LOST_PERMANENTLY) 
                       ? blink_state : false;
             
-            // If emergency_recovery_pending is true (post-emergency, before 1st START),
-            // keep red LED ON but motor LED OFF
-            if (emergency_recovery_pending) {
-                motor_led = false; // Motor LED OFF during recovery wait
-            }
+            // Motor LED OFF during emergency or recovery wait
+            motor_led = false;
             return;
         }
         

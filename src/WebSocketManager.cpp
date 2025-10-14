@@ -262,19 +262,24 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         broadcastSystemStatus("モーターは停止しました。再開するにはSTARTを押してください。");
     } else if (strcmp(action, ACTION_START) == 0) {
         // Case 1: Not yet calibrated (first run only). Perform initial calibration.
-        if (!motorController_.isCalibrated()) {
-            broadcastStatusResponse("初回キャリブレーション中です…");
+        if (!motorController_.isCalibrated() && !motorController_.isCalibrating()) {
             motorController_.attach(); // Attach motors before calibration
+            broadcastStatusResponse("初回キャリブレーション中です…");
             motorController_.calibrateESCs();
             // Note: Calibration completion message will be sent in loop() when isCalibrating() becomes false
         }
-        // Case 2: Emergency stop is active. Clear it (1st press) - do NOT resume yet.
+        // Case 2: Calibration in progress - ignore additional START presses
+        else if (motorController_.isCalibrating()) {
+            // Do nothing - calibration is already in progress
+            broadcastStatusResponse("キャリブレーション実行中です。完了までお待ちください…");
+        }
+        // Case 3: Emergency stop is active. Clear it (1st press) - do NOT resume yet.
         else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
             motorController_.clearEmergencyStop();
             // Stay in STOPPED state - require 2nd press to resume
             broadcastSystemStatus("緊急停止を解除しました。再度STARTを押して操作を再開してください。");
         }
-        // Case 3: Normal start/resume (after calibration or STOP button)
+        // Case 4: Normal start/resume (after calibration or STOP button)
         else {
             motorController_.resume();
             broadcastSystemStatus("モーター制御を開始しました。ジョイスティックで操作できます。");
