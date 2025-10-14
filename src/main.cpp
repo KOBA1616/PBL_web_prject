@@ -38,7 +38,6 @@ void setup() {
         statusIndicator.begin(); // Initialize all LEDs
         pinMode(EMERGENCY_STOP_PIN, INPUT_PULLUP);
 
-        motorController.attach();
         webServerManager.begin();
         webSocketManager.begin();
         

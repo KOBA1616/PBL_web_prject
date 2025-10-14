@@ -45,6 +45,13 @@ void MotorController::reset() {
     decay_start_left_reverse_pulse_ = REVERSE_SIGNAL_OFF_US;
     decay_start_right_reverse_pulse_ = REVERSE_SIGNAL_OFF_US;
 
+    // Reset calibration state
+    calibration_step_ = CalibrationStep::IDLE;
+    calibration_step_start_time_ = 0;
+    calibration_max_pulse_ = 0;
+    calibration_min_pulse_ = 0;
+    calibration_neutral_pulse_ = 0;
+
     if (leftMotor_.attached()) {
         leftMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
         leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
@@ -55,6 +62,11 @@ void MotorController::reset() {
 
 // Start sending pulse signals to ESCs
 void MotorController::startPulseSignals() {
+    // Guard: Only start pulse signals if motors are attached
+    if (!leftMotor_.attached()) {
+        return;
+    }
+    
     if (!pulse_signals_started_) {
         leftMotor_.writeMicroseconds(DEFAULT_ESC_PULSE_STOP_US);
         leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
@@ -64,62 +76,42 @@ void MotorController::startPulseSignals() {
     }
 }
 
-// Calibrate ESCs
+// Calibrate ESCs (Non-blocking version)
 void MotorController::calibrateESCs(uint16_t max_pulse, uint16_t min_pulse, uint16_t neutral_pulse) {
-    // Guard: Only allow calibration once per power cycle
+    // Guard: Only allow calibration once per power cycle. If already calibrated, do nothing.
     if (calibrated_) {
         return;
     }
     
-    startPulseSignals();
-    is_calibrating_ = true;
-
-    // LED pins for direct control during blocking calibration
-    const int MOTOR_LED_PIN = 8;  // StatusIndicator::LED_WHITE_MOTOR_PIN_SI
-    const int LED_BRIGHTNESS = 38; // StatusIndicator::WHITE_LED_BRIGHTNESS
+    // Guard: Motors must be attached before calibration
+    if (!leftMotor_.attached()) {
+        return;
+    }
     
-    // Helper lambda to blink LED during delay
-    auto blinkingDelay = [](unsigned long ms, int led_pin, int brightness) {
-        unsigned long start = millis();
-        bool led_state = false;
-        const unsigned long blink_interval = 150; // Very fast blink ON time
-        const unsigned long off_interval = 150;   // Very fast blink OFF time
-        unsigned long last_toggle = start;
-        
-        while (millis() - start < ms) {
-            unsigned long current = millis();
-            unsigned long threshold = led_state ? blink_interval : off_interval;
-            if (current - last_toggle >= threshold) {
-                led_state = !led_state;
-                analogWrite(led_pin, led_state ? brightness : 0);
-                last_toggle = current;
-            }
-        }
-    };
-
+    // Guard: Don't start calibration if already in progress
+    if (is_calibrating_) {
+        return;
+    }
+    
+    startPulseSignals();
+    
+    // Initialize calibration state
+    is_calibrating_ = true;
+    calibration_step_ = CalibrationStep::MAX_PULSE;
+    calibration_step_start_time_ = millis();
+    calibration_max_pulse_ = max_pulse;
+    calibration_min_pulse_ = min_pulse;
+    calibration_neutral_pulse_ = neutral_pulse;
+    
+    // Prepare LED pin for calibration indicator
+    const int MOTOR_LED_PIN = 8;  // StatusIndicator::LED_WHITE_MOTOR_PIN_SI
+    pinMode(MOTOR_LED_PIN, OUTPUT);
+    
+    // Start with max pulse
     leftMotor_.writeMicroseconds(max_pulse);
     rightMotor_.writeMicroseconds(max_pulse);
     leftMotorReverse_.writeMicroseconds(max_pulse);
     rightMotorReverse_.writeMicroseconds(max_pulse);
-    blinkingDelay(2000, MOTOR_LED_PIN, LED_BRIGHTNESS);
-
-    leftMotor_.writeMicroseconds(min_pulse);
-    rightMotor_.writeMicroseconds(min_pulse);
-    leftMotorReverse_.writeMicroseconds(min_pulse);
-    rightMotorReverse_.writeMicroseconds(min_pulse);
-    blinkingDelay(3000, MOTOR_LED_PIN, LED_BRIGHTNESS);
-
-    leftMotor_.writeMicroseconds(neutral_pulse);
-    rightMotor_.writeMicroseconds(neutral_pulse);
-    leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
-    rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
-    blinkingDelay(1000, MOTOR_LED_PIN, LED_BRIGHTNESS);
-
-    calibrated_ = true;
-    is_calibrating_ = false;
-    first_start_pending_ = true; // Set flag: waiting for first START button (2nd START needed)
-    setMotorState(MotorState::STOPPED); // Keep STOPPED state after calibration
-    lastCommandTime_ = millis(); // Update to prevent immediate timeout
 }
 
 // Drive motors based on joystick input
@@ -175,19 +167,25 @@ void MotorController::drive(float joystick_x, float joystick_y, float joystick_r
             forward_power = -adjusted_distance;
             turn_power = 0;
         } else if (strcmp(zone, "left") == 0) {
+            // Left turn (counter-clockwise): left motor backward, right motor forward
             forward_power = 0;
-            turn_power = -adjusted_distance;
+            turn_power = adjusted_distance; // Positive turn_power for left turn
         } else if (strcmp(zone, "right") == 0) {
+            // Right turn (clockwise): left motor forward, right motor backward
             forward_power = 0;
-            turn_power = adjusted_distance;
+            turn_power = -adjusted_distance; // Negative turn_power for right turn
         }
     } else {
-        // No zone - stop motors
-        targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
-        targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
-        targetLeftReversePulse_ = REVERSE_SIGNAL_OFF_US;
-        targetRightReversePulse_ = REVERSE_SIGNAL_OFF_US;
-        return;
+        // No zone provided - calculate direction from joystick coordinates
+        // Adjust distance to exclude deadzone
+        float adjusted_distance = (distance - DEADZONE_THRESHOLD) / (1.0 - DEADZONE_THRESHOLD);
+        adjusted_distance = constrain(adjusted_distance, 0.0, 1.0);
+        
+        // Determine primary direction based on angle
+        // Forward/Backward is primarily controlled by Y axis
+        // Left/Right is primarily controlled by X axis
+        forward_power = -norm_y * adjusted_distance; // Y is inverted (positive Y = forward)
+        turn_power = norm_x * adjusted_distance;     // Positive X = turn right
     }
 
     // Calculate individual motor power
@@ -275,7 +273,18 @@ void MotorController::clearEmergencyStop() {
 
 // Update loop for smoothing and state checks
 void MotorController::update() {
+    // Guard: Do not update if motors are not attached
+    if (!leftMotor_.attached()) {
+        return;
+    }
+
     if (!pulse_signals_started_) return;
+
+    // Handle calibration process (non-blocking)
+    if (is_calibrating_) {
+        updateCalibrationProcess();
+        return; // Skip normal operation during calibration
+    }
 
     if (is_decaying_) {
         updateDecayProcess();
@@ -349,6 +358,11 @@ void MotorController::updateNormalOperation() {
 
 // Write current pulse values to ESCs
 void MotorController::writeToESCs() {
+    // Guard: Only write if motors are attached
+    if (!leftMotor_.attached()) {
+        return;
+    }
+    
     leftMotor_.writeMicroseconds(currentLeftPulse_);
     rightMotor_.writeMicroseconds(currentRightPulse_);
     leftMotorReverse_.writeMicroseconds(currentLeftReversePulse_);
@@ -423,6 +437,69 @@ void MotorController::setMotorState(MotorState new_state) {
         case MotorState::RUNNING:
         case MotorState::REDUCED_POWER:
             // Motor is active and ready to respond to commands
+            break;
+    }
+}
+
+// Handle calibration process in non-blocking manner
+void MotorController::updateCalibrationProcess() {
+    const int MOTOR_LED_PIN = 8;  // StatusIndicator::LED_WHITE_MOTOR_PIN_SI
+    const int LED_BRIGHTNESS = 38; // StatusIndicator::WHITE_LED_BRIGHTNESS
+    unsigned long elapsed = millis() - calibration_step_start_time_;
+    
+    // Fast LED blinking during calibration (150ms interval)
+    static unsigned long last_led_toggle = 0;
+    if (millis() - last_led_toggle >= 150) {
+        static bool led_state = false;
+        led_state = !led_state;
+        analogWrite(MOTOR_LED_PIN, led_state ? LED_BRIGHTNESS : 0);
+        last_led_toggle = millis();
+    }
+    
+    switch (calibration_step_) {
+        case CalibrationStep::MAX_PULSE:
+            if (elapsed >= CALIBRATION_MAX_PULSE_DURATION_MS) {
+                // Move to MIN_PULSE step
+                leftMotor_.writeMicroseconds(calibration_min_pulse_);
+                rightMotor_.writeMicroseconds(calibration_min_pulse_);
+                leftMotorReverse_.writeMicroseconds(calibration_min_pulse_);
+                rightMotorReverse_.writeMicroseconds(calibration_min_pulse_);
+                calibration_step_ = CalibrationStep::MIN_PULSE;
+                calibration_step_start_time_ = millis();
+            }
+            break;
+            
+        case CalibrationStep::MIN_PULSE:
+            if (elapsed >= CALIBRATION_MIN_PULSE_DURATION_MS) {
+                // Move to NEUTRAL_PULSE step
+                leftMotor_.writeMicroseconds(calibration_neutral_pulse_);
+                rightMotor_.writeMicroseconds(calibration_neutral_pulse_);
+                leftMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
+                rightMotorReverse_.writeMicroseconds(REVERSE_SIGNAL_OFF_US);
+                calibration_step_ = CalibrationStep::NEUTRAL_PULSE;
+                calibration_step_start_time_ = millis();
+            }
+            break;
+            
+        case CalibrationStep::NEUTRAL_PULSE:
+            if (elapsed >= CALIBRATION_NEUTRAL_PULSE_DURATION_MS) {
+                // Calibration complete
+                calibrated_ = true;
+                is_calibrating_ = false;
+                first_start_pending_ = true;
+                calibration_step_ = CalibrationStep::COMPLETE;
+                setMotorState(MotorState::STOPPED);
+                lastCommandTime_ = millis();
+                
+                // Turn off LED
+                analogWrite(MOTOR_LED_PIN, 0);
+            }
+            break;
+            
+        case CalibrationStep::IDLE:
+        case CalibrationStep::COMPLETE:
+        default:
+            // Should not reach here during calibration
             break;
     }
 }

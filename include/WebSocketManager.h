@@ -53,6 +53,7 @@ private:
     ConnectionStatus connection_status_;
     int reconnection_attempts_;
     unsigned long last_reconnection_time_;
+    bool was_calibrating_; // Track previous calibration state to detect completion
 
     // Event handlers
     void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length);
@@ -71,6 +72,7 @@ private:
     void broadcastJsonResponse(ArduinoJson::JsonVariantConst doc);
     void broadcastStatusResponse(const char* message);
     void broadcastSystemStatus(const char* message);
+    void sendSystemState(uint8_t num); // Send full system state to a single client
 
     // Heartbeat
     void checkHeartbeat();

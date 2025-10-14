@@ -86,9 +86,27 @@ private:
     static constexpr unsigned long DECAY_DURATION_MS = 1000;
     static constexpr unsigned long DECAY_UPDATE_INTERVAL_MS = 20;
     
+    // Calibration state management (non-blocking)
+    enum class CalibrationStep {
+        IDLE,
+        MAX_PULSE,
+        MIN_PULSE,
+        NEUTRAL_PULSE,
+        COMPLETE
+    };
+    CalibrationStep calibration_step_;
+    unsigned long calibration_step_start_time_;
+    uint16_t calibration_max_pulse_;
+    uint16_t calibration_min_pulse_;
+    uint16_t calibration_neutral_pulse_;
+    static constexpr unsigned long CALIBRATION_MAX_PULSE_DURATION_MS = 2000;
+    static constexpr unsigned long CALIBRATION_MIN_PULSE_DURATION_MS = 3000;
+    static constexpr unsigned long CALIBRATION_NEUTRAL_PULSE_DURATION_MS = 1000;
+    
     // Internal helper functions
     void updateDecayProcess();
     void updateNormalOperation();
+    void updateCalibrationProcess();
     void writeToESCs();
     
     // ESC calibration values

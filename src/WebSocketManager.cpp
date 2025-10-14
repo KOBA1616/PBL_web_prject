@@ -26,7 +26,8 @@ WebSocketManager::WebSocketManager(MotorController& motorController)
       last_ping_time_(0),
       connection_status_(ConnectionStatus::DISCONNECTED),
       reconnection_attempts_(0),
-      last_reconnection_time_(0)
+      last_reconnection_time_(0),
+      was_calibrating_(false)
 {
     for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; ++i) {
         last_pong_times_[i] = 0;
@@ -43,6 +44,16 @@ void WebSocketManager::begin() {
 void WebSocketManager::loop() {
     websocketsServer_.loop();
     checkHeartbeat();
+
+    // Check for calibration completion
+    bool is_currently_calibrating = motorController_.isCalibrating();
+    if (was_calibrating_ && !is_currently_calibrating) {
+        // Calibration just completed
+        if (motorController_.isCalibrated()) {
+            broadcastSystemStatus("キャリブレーション完了。もう一度STARTボタンを押して操作を開始してください。");
+        }
+    }
+    was_calibrating_ = is_currently_calibrating;
 
     // Reconnection timeout handling
     if (connection_status_ == ConnectionStatus::RECONNECTING) {
@@ -144,6 +155,9 @@ void WebSocketManager::handleClientConnected(uint8_t num) {
              controller_num_ = NO_CONTROLLER;
         }
     }
+
+    // Send current state back to client
+    sendSystemState(num);
 
     broadcastSystemStatus("サーバーに接続しました。STARTを押して開始してください。");
 }
@@ -250,8 +264,9 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
         // Case 1: Not yet calibrated (first run only). Perform initial calibration.
         if (!motorController_.isCalibrated()) {
             broadcastStatusResponse("初回キャリブレーション中です…");
+            motorController_.attach(); // Attach motors before calibration
             motorController_.calibrateESCs();
-            broadcastSystemStatus("キャリブレーション完了。操作可能です。");
+            // Note: Calibration completion message will be sent in loop() when isCalibrating() becomes false
         }
         // Case 2: Emergency stop is active. Clear it (1st press) - do NOT resume yet.
         else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
@@ -259,7 +274,12 @@ void WebSocketManager::handleControlAction(uint8_t num, ArduinoJson::JsonObjectC
             // Stay in STOPPED state - require 2nd press to resume
             broadcastSystemStatus("緊急停止を解除しました。再度STARTを押して操作を再開してください。");
         }
-        // Case 3: Stopped (including after E-STOP clear). Resume operation (2nd press).
+        // Case 3: First START after calibration (2nd START overall) - Enable motor control
+        else if (motorController_.isFirstStartPending()) {
+            motorController_.resume();
+            broadcastSystemStatus("モーター制御を開始しました。ジョイスティックで操作できます。");
+        }
+        // Case 4: Normal resume after STOP button
         else {
             motorController_.resume();
             broadcastSystemStatus("操作を再開しました。");
@@ -331,6 +351,17 @@ void WebSocketManager::broadcastSystemStatus(const char* message) {
     doc[KEY_MOTOR_STATE] = static_cast<int>(state);
     doc[KEY_MOTOR_STATE_STR] = motorStateToString(state);
     broadcastJsonResponse(doc.as<JsonVariantConst>());
+}
+
+// Send a detailed system state to a single client
+void WebSocketManager::sendSystemState(uint8_t num) {
+    StaticJsonDocument<256> doc;
+    MotorState state = motorController_.getMotorState();
+    doc[KEY_STATUS] = "現在のシステム状態";
+    doc[KEY_CALIBRATED] = motorController_.isCalibrated();
+    doc[KEY_MOTOR_STATE] = static_cast<int>(state);
+    doc[KEY_MOTOR_STATE_STR] = motorStateToString(state);
+    sendJsonResponse(num, doc.as<JsonVariantConst>());
 }
 
 void WebSocketManager::broadcastEmergencyStop(const char* message) {
