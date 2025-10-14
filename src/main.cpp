@@ -25,6 +25,11 @@ StatusIndicator statusIndicator; // New centralized status indicator
 // Centralized system state
 SystemState systemState;
 
+// Emergency stop button debouncing
+unsigned long lastEmergencyButtonTime = 0;
+int lastEmergencyButtonState = HIGH;
+const unsigned long DEBOUNCE_DELAY_MS = 50; // 50ms debounce time
+
 void setup() {
     WiFi.mode(WIFI_AP);
     IPAddress local_IP(192, 168, 42, 1);
@@ -54,12 +59,27 @@ void setup() {
 }
 
 void checkEmergencyStop() {
-    // Check physical button state
-    if (digitalRead(EMERGENCY_STOP_PIN) == LOW && !systemState.physical_emergency_latched) {
-        motorController.physicalEmergencyStop(); // Use physical-specific method
-        webSocketManager.broadcastEmergencyStop("物理ボタンによる緊急停止が作動しました。");
+    // Read current button state
+    int currentButtonState = digitalRead(EMERGENCY_STOP_PIN);
+    unsigned long currentTime = millis();
+    
+    // Debouncing: Check if enough time has passed since last state change
+    if ((currentTime - lastEmergencyButtonTime) > DEBOUNCE_DELAY_MS) {
+        // Check for falling edge (button press): HIGH -> LOW transition
+        if (lastEmergencyButtonState == HIGH && currentButtonState == LOW) {
+            // Only trigger if not already latched
+            if (!systemState.physical_emergency_latched) {
+                motorController.physicalEmergencyStop();
+                webSocketManager.broadcastEmergencyStop("物理ボタンによる緊急停止が作動しました。");
+            }
+            lastEmergencyButtonTime = currentTime;
+        }
         
-        // SystemState will be updated in loop() by reading from MotorController
+        // Update last button state
+        if (lastEmergencyButtonState != currentButtonState) {
+            lastEmergencyButtonState = currentButtonState;
+            lastEmergencyButtonTime = currentTime;
+        }
     }
 }
 

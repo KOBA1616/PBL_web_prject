@@ -486,7 +486,7 @@ void MotorController::updateCalibrationProcess() {
                 // Calibration complete
                 calibrated_ = true;
                 is_calibrating_ = false;
-                first_start_pending_ = true;
+                first_start_pending_ = false; // Changed: Don't require second START after calibration
                 calibration_step_ = CalibrationStep::COMPLETE;
                 setMotorState(MotorState::STOPPED);
                 lastCommandTime_ = millis();
