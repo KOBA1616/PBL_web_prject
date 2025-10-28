@@ -75,9 +75,11 @@ void WebServerManager::handleControl() {
             
             if (strcmp(action, "calibrate") == 0) {
                 // Explicit calibration request (HTTP only, used on first run)
+                // 実際には MotorController 側で非同期キャリブレーションを開始し、完了は後で通知される
                 if (!motorController_.isCalibrated()) {
                     motorController_.calibrateESCs();
-                    server_.send(200, "application/json", "{\"status\":\"キャリブレーション完了。WebSocket接続後にSTARTを押してください。\",\"calibrated\":true,\"motor_state\":0}");
+                    // 進行中として通知（完了はWebSocketManager::loop()で検出しブロードキャスト）
+                    server_.send(200, "application/json", "{\"status\":\"初回キャリブレーション中です…\",\"calibrated\":false,\"motor_state\":0}");
                 } else {
                     server_.send(200, "application/json", "{\"status\":\"既にキャリブレーション済みです。\",\"calibrated\":true,\"motor_state\":0}");
                 }
@@ -99,8 +101,10 @@ void WebServerManager::handleControl() {
                 StaticJsonDocument<256> statusDoc;
                 statusDoc["calibrated"] = motorController_.isCalibrated();
                 statusDoc["motor_state"] = static_cast<int>(motorController_.getMotorState());
-                
-                if (motorController_.isCalibrated()) {
+                // キャリブレーション進行中の明示
+                if (motorController_.isCalibrating()) {
+                    statusDoc["status"] = "キャリブレーション実行中です。完了までお待ちください…";
+                } else if (motorController_.isCalibrated()) {
                     if (motorController_.getMotorState() == MotorState::RUNNING) {
                         statusDoc["status"] = "運転中です。";
                     } else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {

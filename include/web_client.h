@@ -359,6 +359,10 @@ const char web_client_js[] PROGMEM = R"JS(
                         statusText = '後退';
                     }
                 }
+                // Indicate reduced power mode clearly in UI
+                if (typeof motorState !== 'undefined' && motorState === 2) {
+                    statusText = '低出力 ' + statusText;
+                }
                 statusDisplay.textContent = statusText;
             }
 
