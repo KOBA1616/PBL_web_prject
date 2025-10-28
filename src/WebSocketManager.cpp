@@ -12,6 +12,8 @@ const char* WebSocketManager::KEY_MAX_D = "max_d";
 const char* WebSocketManager::KEY_CALIBRATED = "calibrated";
 const char* WebSocketManager::KEY_MOTOR_STATE = "motor_state";
 const char* WebSocketManager::KEY_MOTOR_STATE_STR = "motor_state_str";
+const char* WebSocketManager::KEY_STATE_CODE = "state_code";
+const char* WebSocketManager::KEY_CONNECTION = "connection";
 const char* WebSocketManager::ACTION_PING = "ping";
 const char* WebSocketManager::ACTION_PONG = "pong";
 const char* WebSocketManager::ACTION_JOYSTICK = "joystick";
@@ -343,6 +345,28 @@ const char* motorStateToString(MotorState state) {
     }
 }
 
+// Helper: motor state to machine-readable code
+const char* motorStateToCode(MotorState state) {
+    switch (state) {
+        case MotorState::STOPPED: return "STOPPED";
+        case MotorState::RUNNING: return "RUNNING";
+        case MotorState::REDUCED_POWER: return "REDUCED";
+        case MotorState::EMERGENCY_STOP: return "E_STOP";
+        default: return "UNKNOWN";
+    }
+}
+
+// Helper: connection status to string code
+const char* connectionStatusToCode(ConnectionStatus cs) {
+    switch (cs) {
+        case ConnectionStatus::DISCONNECTED: return "DISC";
+        case ConnectionStatus::CONNECTED: return "CONN";
+        case ConnectionStatus::RECONNECTING: return "RECON";
+        case ConnectionStatus::CONNECTION_LOST_PERMANENTLY: return "LOST";
+        default: return "UNK";
+    }
+}
+
 // Broadcasts a detailed system status to all clients
 void WebSocketManager::broadcastSystemStatus(const char* message) {
     StaticJsonDocument<256> doc;
@@ -351,6 +375,8 @@ void WebSocketManager::broadcastSystemStatus(const char* message) {
     doc[KEY_CALIBRATED] = motorController_.isCalibrated();
     doc[KEY_MOTOR_STATE] = static_cast<int>(state);
     doc[KEY_MOTOR_STATE_STR] = motorStateToString(state);
+    doc[KEY_STATE_CODE] = motorStateToCode(state);
+    doc[KEY_CONNECTION] = connectionStatusToCode(connection_status_);
     broadcastJsonResponse(doc.as<JsonVariantConst>());
 }
 
@@ -362,6 +388,8 @@ void WebSocketManager::sendSystemState(uint8_t num) {
     doc[KEY_CALIBRATED] = motorController_.isCalibrated();
     doc[KEY_MOTOR_STATE] = static_cast<int>(state);
     doc[KEY_MOTOR_STATE_STR] = motorStateToString(state);
+    doc[KEY_STATE_CODE] = motorStateToCode(state);
+    doc[KEY_CONNECTION] = connectionStatusToCode(connection_status_);
     sendJsonResponse(num, doc.as<JsonVariantConst>());
 }
 

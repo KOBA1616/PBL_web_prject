@@ -99,7 +99,14 @@ const char web_client_js[] PROGMEM = R"JS(
                 // Update UI based on server messages
                 if (data.status) {
                     if (statusDisplay) {
-                        statusDisplay.textContent = data.status;
+                        // 補助情報（state_code/connection）があれば括弧で併記
+                        const code = data.state_code ? String(data.state_code) : '';
+                        const conn = data.connection ? String(data.connection) : '';
+                        let extra = '';
+                        if (code && conn) extra = ` (${code}/${conn})`;
+                        else if (code) extra = ` (${code})`;
+                        else if (conn) extra = ` (${conn})`;
+                        statusDisplay.textContent = data.status + extra;
                     }
                 }
                 
@@ -248,7 +255,13 @@ const char web_client_js[] PROGMEM = R"JS(
                 motorState = data.motor_state;
             }
             if (data.status && statusDisplay) {
-                statusDisplay.textContent = data.status;
+                const code = data.state_code ? String(data.state_code) : '';
+                const conn = data.connection ? String(data.connection) : '';
+                let extra = '';
+                if (code && conn) extra = ` (${code}/${conn})`;
+                else if (code) extra = ` (${code})`;
+                else if (conn) extra = ` (${conn})`;
+                statusDisplay.textContent = data.status + extra;
             }
             console.log(`Calibrated: ${isCalibrated}, Motor State: ${motorState}`);
         })

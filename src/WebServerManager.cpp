@@ -79,9 +79,9 @@ void WebServerManager::handleControl() {
                 if (!motorController_.isCalibrated()) {
                     motorController_.calibrateESCs();
                     // 進行中として通知（完了はWebSocketManager::loop()で検出しブロードキャスト）
-                    server_.send(200, "application/json", "{\"status\":\"初回キャリブレーション中です…\",\"calibrated\":false,\"motor_state\":0}");
+                    server_.send(200, "application/json", "{\"status\":\"初回キャリブレーション中です…\",\"calibrated\":false,\"motor_state\":0,\"state_code\":\"CALIBRATING\"}");
                 } else {
-                    server_.send(200, "application/json", "{\"status\":\"既にキャリブレーション済みです。\",\"calibrated\":true,\"motor_state\":0}");
+                    server_.send(200, "application/json", "{\"status\":\"既にキャリブレーション済みです。\",\"calibrated\":true,\"motor_state\":0,\"state_code\":\"STOPPED\"}");
                 }
             } else if (strcmp(action, "start") == 0) {
                 if (!motorController_.isCalibrated()) {
@@ -104,17 +104,45 @@ void WebServerManager::handleControl() {
                 // キャリブレーション進行中の明示
                 if (motorController_.isCalibrating()) {
                     statusDoc["status"] = "キャリブレーション実行中です。完了までお待ちください…";
+                    statusDoc["state_code"] = "CALIBRATING";
                 } else if (motorController_.isCalibrated()) {
                     if (motorController_.getMotorState() == MotorState::RUNNING) {
                         statusDoc["status"] = "運転中です。";
+                        statusDoc["state_code"] = "RUNNING";
                     } else if (motorController_.getMotorState() == MotorState::EMERGENCY_STOP) {
                         statusDoc["status"] = "緊急停止中です。STARTを押して解除してください。";
+                        statusDoc["state_code"] = "E_STOP";
                     } else {
                         statusDoc["status"] = "操作可能です。STARTを押して開始してください。";
+                        statusDoc["state_code"] = "STOPPED";
                     }
                 } else {
                     statusDoc["status"] = "STARTを押してキャリブレーションを実行してください。";
+                    statusDoc["state_code"] = "NOT_CALIBRATED";
                 }
+
+                // 任意: WebSocket接続状態を付加（設定済みの場合）
+                if (webSocketManager_ != nullptr) {
+                    ConnectionStatus cs = webSocketManager_->getConnectionStatus();
+                    const char* conn = "UNK";
+                    switch (cs) {
+                        case ConnectionStatus::DISCONNECTED: conn = "DISC"; break;
+                        case ConnectionStatus::CONNECTED: conn = "CONN"; break;
+                        case ConnectionStatus::RECONNECTING: conn = "RECON"; break;
+                        case ConnectionStatus::CONNECTION_LOST_PERMANENTLY: conn = "LOST"; break;
+                    }
+                    statusDoc["connection"] = conn;
+                }
+
+                // 人が読める文字列も付加
+                const char* mstr = "不明";
+                switch (motorController_.getMotorState()) {
+                    case MotorState::STOPPED: mstr = "停止中"; break;
+                    case MotorState::RUNNING: mstr = "運転中"; break;
+                    case MotorState::REDUCED_POWER: mstr = "低出力運転中 (再接続待機)"; break;
+                    case MotorState::EMERGENCY_STOP: mstr = "緊急停止中"; break;
+                }
+                statusDoc["motor_state_str"] = mstr;
                 
                 String response;
                 serializeJson(statusDoc, response);

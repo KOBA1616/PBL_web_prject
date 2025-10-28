@@ -33,6 +33,8 @@ private:
     static const char* KEY_CALIBRATED;
     static const char* KEY_MOTOR_STATE;
     static const char* KEY_MOTOR_STATE_STR;
+    static const char* KEY_STATE_CODE;
+    static const char* KEY_CONNECTION;
 
     // JSON Action Values
     static const char* ACTION_PING;
