@@ -28,6 +28,7 @@ void MotorController::reset() {
     emergency_recovery_pending_ = false; // NEW: Reset emergency recovery flag
     pulse_signals_started_ = false;
     lastCommandTime_ = 0;
+    lastSmoothingTime_ = millis();
 
     targetLeftPulse_ = DEFAULT_ESC_PULSE_STOP_US;
     targetRightPulse_ = DEFAULT_ESC_PULSE_STOP_US;
@@ -331,6 +332,13 @@ void MotorController::updateDecayProcess() {
 void MotorController::updateNormalOperation() {
     unsigned long current_time = millis();
     
+    // Throttle smoothing updates to SMOOTHING_INTERVAL_MS (e.g., 100Hz)
+    // This ensures consistent behavior regardless of loop execution speed
+    if (current_time - lastSmoothingTime_ < SMOOTHING_INTERVAL_MS) {
+        return;
+    }
+    lastSmoothingTime_ = current_time;
+
     // Timeout check for joystick commands
     // Note: We keep motor_state as RUNNING even on timeout
     // This maintains Motor LED in solid ON state during operation
@@ -350,8 +358,22 @@ void MotorController::updateNormalOperation() {
     }
 
     // Apply smoothing (exponential moving average)
-    currentLeftPulse_ = (currentLeftPulse_ * 7 + targetLeftPulse_) / 8;
-    currentRightPulse_ = (currentRightPulse_ * 7 + targetRightPulse_) / 8;
+    // Determine smoothing factors dynamically
+    // Use slower decay when stopping from Forward state to prevent abrupt stops
+    int smoothing_left = SMOOTHING_FACTOR_NORMAL;
+    int smoothing_right = SMOOTHING_FACTOR_NORMAL;
+
+    if (targetLeftPulse_ == DEFAULT_ESC_PULSE_STOP_US && currentLeftReversePulse_ == REVERSE_SIGNAL_OFF_US) {
+        smoothing_left = SMOOTHING_FACTOR_SLOW_STOP;
+    }
+
+    if (targetRightPulse_ == DEFAULT_ESC_PULSE_STOP_US && currentRightReversePulse_ == REVERSE_SIGNAL_OFF_US) {
+        smoothing_right = SMOOTHING_FACTOR_SLOW_STOP;
+    }
+
+    currentLeftPulse_ = (currentLeftPulse_ * (smoothing_left - 1) + targetLeftPulse_) / smoothing_left;
+    currentRightPulse_ = (currentRightPulse_ * (smoothing_right - 1) + targetRightPulse_) / smoothing_right;
+
     currentLeftReversePulse_ = targetLeftReversePulse_;
     currentRightReversePulse_ = targetRightReversePulse_;
 }
