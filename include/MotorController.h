@@ -86,6 +86,12 @@ private:
     static constexpr unsigned long DECAY_DURATION_MS = 1000;
     static constexpr unsigned long DECAY_UPDATE_INTERVAL_MS = 20;
     
+    // Smoothing control
+    unsigned long lastSmoothingTime_;
+    static constexpr unsigned long SMOOTHING_INTERVAL_MS = 10; // 100Hz update rate
+    static constexpr int SMOOTHING_FACTOR_NORMAL = 8;
+    static constexpr int SMOOTHING_FACTOR_SLOW_STOP = 64; // Slower decay for stopping
+
     // Calibration state management (non-blocking)
     enum class CalibrationStep {
         IDLE,
