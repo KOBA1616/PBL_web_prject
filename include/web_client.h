@@ -34,11 +34,20 @@ const char web_client_js[] PROGMEM = R"JS(
     // === WEBSOCKET CONNECTION ===
     function connectWebSocket() {
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = protocol + '//' + window.location.hostname + ':81/';
+
+        // Handle local file execution or missing hostname
+        let hostname = window.location.hostname;
+        if (!hostname || hostname === '') {
+            hostname = '192.168.42.1'; // Default to Pico W static IP
+            console.log('⚠️ Local file detected. Defaulting to IP:', hostname);
+        }
+
+        const wsUrl = protocol + '//' + hostname + ':81/';
         
         console.log('=== WebSocket Connection Attempt ===');
         console.log('Protocol:', protocol);
         console.log('Hostname:', window.location.hostname);
+        console.log('Target Host:', hostname);
         console.log('Full URL:', wsUrl);
         console.log('Attempt number:', wsReconnectAttempts + 1);
         
@@ -164,11 +173,13 @@ const char web_client_js[] PROGMEM = R"JS(
                 }, WS_RECONNECT_DELAY_MS);
             } else {
                 console.error('❌ Max reconnection attempts reached. Giving up.');
+                // Show offline mode instead of blocking overlay
                 if (connectionOverlay) {
-                    connectionOverlay.classList.remove('hidden');
+                    connectionOverlay.classList.add('hidden');
                 }
                 if (statusDisplay) {
-                    statusDisplay.textContent = '接続が失われました。ページを更新してください。';
+                    statusDisplay.textContent = '未接続 (オフライン表示モード)';
+                    statusDisplay.style.backgroundColor = '#ffcccc';
                 }
             }
         };
