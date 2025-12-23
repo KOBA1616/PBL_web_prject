@@ -126,6 +126,28 @@ void WebSocketManager::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* pay
 
 void WebSocketManager::handleClientConnected(uint8_t num) {
     IPAddress ip = websocketsServer_.remoteIP(num);
+
+    // Security Check: Block multiple connections
+    // If the system is already connected and has an active controller,
+    // we block new connections to prevent interference.
+    // We only allow new connections if we are NOT connected (DISCONNECTED, LOST)
+    // or if we are actively waiting for a reconnect (RECONNECTING).
+    if (connection_status_ == ConnectionStatus::CONNECTED && controller_active_) {
+        // Double check this isn't the current controller (unlikely with new socket num)
+        if (num != controller_num_) {
+            // Logically reject this client
+            sendErrorResponse(num, "警告：他の端末が既に使用中です。通信をブロックしました。");
+
+            // We initialize the heartbeat so the server doesn't immediately kill the socket,
+            // allowing the error message to go through and the client to potentially stay as a passive viewer
+            // (or we could disconnect them, but sending the warning is the priority).
+            last_pong_times_[num] = millis();
+
+            // IMPORTANT: Return early to prevent stopping motors or resetting state
+            return;
+        }
+    }
+
     last_pong_times_[num] = millis();
 
     // If we were in the process of reconnecting, this new connection is considered a success.
